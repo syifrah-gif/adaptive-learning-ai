@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 from dotenv import load_dotenv
 from models import StudentProgress, SubmissionRecord
-from knowledge_graph import KNOWLEDGE_GRAPH
+from course_manager import get_course_data
 
 load_dotenv()
 
@@ -22,7 +22,6 @@ def reset_from_seed() -> bool:
     try:
         with urllib.request.urlopen(seed_url, timeout=10) as response:
             raw_text = response.read().decode("utf-8")
-            # מוודא שהקובץ שירד הוא JSON תקין ולא ריק לפני שדורסים את המקומי
             parsed = json.loads(raw_text)
             if not isinstance(parsed, dict) or not parsed:
                 return False
@@ -33,7 +32,6 @@ def reset_from_seed() -> bool:
         )
         return True
     except Exception:
-        # במקרה שאין חיבור לאינטרנט, נשארים עם הקובץ המקומי הקיים
         return False
 
 
@@ -53,37 +51,50 @@ def _save_all(data: dict[str, dict]) -> None:
     )
 
 
-def get_student_progress(student_name: str) -> StudentProgress:
+def _get_course_concept_ids(course_id: str) -> list[str]:
+    course_data = get_course_data(course_id)
+    if not course_data:
+        return []
+    return [c["concept_id"] for c in course_data.get("concepts", [])]
+
+
+def get_student_progress(student_name: str, course_id: str) -> StudentProgress:
+    """טוען או יוצר פרופיל התקדמות אישי לסטודנטית עבור קורס ספציפי."""
     clean_name = student_name.strip() or "סטודנט אורח"
     all_data = _load_all()
+    course_records = all_data.get(course_id, {})
+    concept_ids = _get_course_concept_ids(course_id)
 
-    if clean_name in all_data:
-        progress = StudentProgress.model_validate(all_data[clean_name])
-        for cid in KNOWLEDGE_GRAPH:
+    if isinstance(course_records, dict) and clean_name in course_records:
+        progress = StudentProgress.model_validate(course_records[clean_name])
+        for cid in concept_ids:
             progress.mastery.setdefault(cid, 0.0)
         return progress
 
-    initial_mastery = {cid: 0.0 for cid in KNOWLEDGE_GRAPH}
+    initial_mastery = {cid: 0.0 for cid in concept_ids}
     progress = StudentProgress(student_name=clean_name, mastery=initial_mastery)
-    save_student_progress(progress)
+    save_student_progress(progress, course_id)
     return progress
 
 
-def save_student_progress(progress: StudentProgress) -> None:
+def save_student_progress(progress: StudentProgress, course_id: str) -> None:
     all_data = _load_all()
-    all_data[progress.student_name] = progress.model_dump()
+    if course_id not in all_data or not isinstance(all_data[course_id], dict):
+        all_data[course_id] = {}
+    all_data[course_id][progress.student_name] = progress.model_dump()
     _save_all(all_data)
 
 
 def update_student_progress(
     student_name: str,
+    course_id: str,
     concept_id: str,
     exercise_id: str,
     is_correct: bool,
     identified_gap: str,
     weak_concept_id: str | None = None,
 ) -> StudentProgress:
-    progress = get_student_progress(student_name)
+    progress = get_student_progress(student_name, course_id)
     current_score = progress.mastery.get(concept_id, 0.0)
 
     if is_correct:
@@ -108,9 +119,9 @@ def update_student_progress(
         identified_gap=identified_gap,
     )
     progress.history.append(record)
-    save_student_progress(progress)
+    save_student_progress(progress, course_id)
     return progress
 
 
 # איפוס אוטומטי מנתוני הענן בכל הרצה מחדש של האפליקציה
-reset_from_seed()
+#reset_from_seed()
