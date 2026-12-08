@@ -1,0 +1,158 @@
+{
+  "course_id": "מבנה_נתונים",
+  "course_title": "מבנה נתונים",
+  "is_programming_course": true,
+  "created_by": "שירה",
+  "concepts": [
+    {
+      "concept_id": "2d_arrays",
+      "title": "מערך דו-מימדי",
+      "description": "הכרת מבני נתונים של מטריצות ומערכים דו-מימדיים בפייתון וגישה לאיברים.",
+      "difficulty_level": 1,
+      "prerequisites": []
+    },
+    {
+      "concept_id": "recursion",
+      "title": "רקורסיה",
+      "description": "הבנת עקרון הפונקציה הקוראת לעצמה, תנאי עצירה ופתרון בעיות רקורסיביות.",
+      "difficulty_level": 1,
+      "prerequisites": [
+        "2d_arrays"
+      ]
+    },
+    {
+      "concept_id": "search_and_sorting",
+      "title": "אלגוריתמי חיפוש ומיון",
+      "description": "לימוד אלגוריתמים בסיסיים לחיפוש ומיון נתונים.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "2d_arrays"
+      ]
+    },
+    {
+      "concept_id": "classes_and_structs",
+      "title": "טיפוסים המוגדרים ע\"י המשתמש: structure ו-Class",
+      "description": "יצירת מחלקות, אובייקטים ותכנות מונחה עצמים בסיסי בפייתון.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "recursion"
+      ]
+    },
+    {
+      "concept_id": "stacks_queues_arraylists",
+      "title": "מבני נתונים Stack, Queue ו- ArrayList",
+      "description": "הכרת מחסנית, תור ומערך דינמי ומימושם.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "classes_and_structs"
+      ]
+    },
+    {
+      "concept_id": "linked_lists",
+      "title": "רשימה מקושרת",
+      "description": "מימוש והבנה של רשימות מקושרות חד-כיווניות ודו-כיווניות.",
+      "difficulty_level": 3,
+      "prerequisites": [
+        "classes_and_structs"
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ex_2d_1",
+      "concept_id": "2d_arrays",
+      "title": "סכום איברי מטריצה",
+      "difficulty": 1,
+      "prompt": "כתוב פונקציה המקבלת מערך דו-מימדי של מספרים ומחזירה את סכום כל האיברים במטריצה.",
+      "starter_code": "def sum_matrix(matrix):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_2d_2",
+      "concept_id": "2d_arrays",
+      "title": "הדפסת מטריצה בספירלה",
+      "difficulty": 2,
+      "prompt": "כתוב פונקציה המדפיסה את איברי המטריצה הדו-מימדית בסדר ספירלי.",
+      "starter_code": "def print_spiral(matrix):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_rec_1",
+      "concept_id": "recursion",
+      "title": "עצרת רקורסיבית",
+      "difficulty": 1,
+      "prompt": "כתוב פונקציה רקורסיבית המחשבת את העצרת של מספר שלם נתון n.",
+      "starter_code": "def factorial(n):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_rec_2",
+      "concept_id": "recursion",
+      "title": "סדרת פיבונאצ'י",
+      "difficulty": 2,
+      "prompt": "כתוב פונקציה רקורסיבית שמחזירה את האיבר ה-n בסדרת פיבונאצ'י.",
+      "starter_code": "def fibonacci(n):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_search_1",
+      "concept_id": "search_and_sorting",
+      "title": "חיפוש לינארי",
+      "difficulty": 1,
+      "prompt": "כתוב פונקציה המבצעת חיפוש לינארי במערך ומחזירה את האינדקס של האיבר המבוקש או 1- אם אינו נמצא.",
+      "starter_code": "def linear_search(arr, target):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_search_2",
+      "concept_id": "search_and_sorting",
+      "title": "חיפוש בינארי",
+      "difficulty": 2,
+      "prompt": "כתוב פונקציה המבצעת חיפוש בינארי במערך ממויין ומחזירה את מיקום האיבר.",
+      "starter_code": "def binary_search(arr, target):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_class_1",
+      "concept_id": "classes_and_structs",
+      "title": "יצירת מחלקת סטודנט",
+      "difficulty": 1,
+      "prompt": "הגדר מחלקה Student המכילה שם, תעודת זהות וציון, כולל בנאי והדפסת פרטים.",
+      "starter_code": "class Student:\n    def __init__(self, name, id_num, grade):\n        pass"
+    },
+    {
+      "id": "ex_class_2",
+      "concept_id": "classes_and_structs",
+      "title": "ניהול קורס וסטודנטים",
+      "difficulty": 2,
+      "prompt": "צור מחלקה Course שיכולה להכיל רשימת אובייקטים מסוג Student ולחשב ממוצע ציונים.",
+      "starter_code": "class Course:\n    def __init__(self):\n        self.students = []\n\n    def add_student(self, student):\n        pass\n\n    def get_average(self):\n        pass"
+    },
+    {
+      "id": "ex_ds_1",
+      "concept_id": "stacks_queues_arraylists",
+      "title": "מימוש מחסנית בסיסי",
+      "difficulty": 1,
+      "prompt": "צור מחלקה המממשת מחסנית (Stack) עם פעולות push, pop ו-peek באמצעות רשימה של פייתון.",
+      "starter_code": "class Stack:\n    def __init__(self):\n        self.items = []\n\n    def push(self, item):\n        pass\n\n    def pop(self):\n        pass"
+    },
+    {
+      "id": "ex_ds_2",
+      "concept_id": "stacks_queues_arraylists",
+      "title": "בדיקת סוגריים מאוזנים",
+      "difficulty": 2,
+      "prompt": "השתמש במחסנית כדי לבדוק אם מחרוזת המכילה סוגריים מאוזנת כהלכה.",
+      "starter_code": "def is_balanced(expression):\n    # write your code here\n    pass"
+    },
+    {
+      "id": "ex_ll_1",
+      "concept_id": "linked_lists",
+      "title": "הוספת איבר לרשימה מקושרת",
+      "difficulty": 1,
+      "prompt": "כתוב מחלקה לצומת (Node) ומחלקה לרשימה מקושרת הכוללת מתודה להוספת איבר לסוף הרשימה.",
+      "starter_code": "class Node:\n    def __init__(self, data):\n        self.data = data\n        self.next = None\n\nclass LinkedList:\n    def __init__(self):\n        self.head = None\n\n    def append(self, data):\n        pass"
+    },
+    {
+      "id": "ex_ll_2",
+      "concept_id": "linked_lists",
+      "title": "היפוך רשימה מקושרת",
+      "difficulty": 2,
+      "prompt": "הוסף מתודה לרשימה המקושרת ההופכת את סדר האיברים ברשימה.",
+      "starter_code": "class LinkedList:\n    def reverse(self):\n        # write your code here\n        pass"
+    }
+  ]
+}

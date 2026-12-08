@@ -10,5 +10,6 @@ wheels/
 .venv
 .env
 
-# Local student progress data
-data/
+# Local student progress & vector DB data
+data/chroma_db/
+data/student_progress.json
