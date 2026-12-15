@@ -14,6 +14,8 @@ client = OpenAI(
 MODEL = os.getenv("MODEL", "gemini-3.5-flash-lite")
 
 
+# בונה את הוראות המורה למודל, כולל רשימת הנושאים של הקורס.
+# בונה את הוראות המורה למודל, כולל רשימת הנושאים של הקורס.
 def _build_system_instructions(course_data: dict) -> str:
     concepts_list = "\n".join(
         f"- {c['concept_id']}: {c['title']} ({c['description']})"
@@ -44,6 +46,8 @@ def _build_system_instructions(course_data: dict) -> str:
 """
 
 
+# שולח את תשובת הסטודנט למודל, ומחזיר אבחון: נכון או לא, מה הפער, ומשוב בעברית.
+# שולח את תשובת הסטודנט למודל, ומחזיר אבחון: נכון או לא, מה הפער, ומשוב בעברית.
 def diagnose_submission(
     submission: StudentSubmission,
     course_id: str,

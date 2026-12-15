@@ -126,6 +126,8 @@ EXERCISES: list[Exercise] = [
 ]
 
 
+# מחפש תרגיל לפי המזהה שלו. אם אין מזהה או שהתרגיל לא נמצא, מחזיר None.
+# מחפש תרגיל לפי המזהה שלו. אם אין מזהה או שהתרגיל לא נמצא, מחזיר None.
 def get_exercise_by_id(exercise_id: str | None) -> Exercise | None:
     if not exercise_id:
         return None
@@ -135,6 +137,8 @@ def get_exercise_by_id(exercise_id: str | None) -> Exercise | None:
     return None
 
 
+# בודק אם מותר לתרגל נושא: כל הנושאים שצריך לדעת לפניו כבר עברו את סף השליטה.
+# בודק אם מותר לתרגל נושא: כל הנושאים שצריך לדעת לפניו כבר עברו את סף השליטה.
 def is_concept_unlocked(concept_id: str, progress: StudentProgress) -> bool:
     node = KNOWLEDGE_GRAPH.get(concept_id)
     if not node:
@@ -142,6 +146,8 @@ def is_concept_unlocked(concept_id: str, progress: StudentProgress) -> bool:
     return all(progress.mastery.get(prereq, 0.0) >= MASTERY_THRESHOLD for prereq in node.prerequisites)
 
 
+# בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ורמת השליטה.
+# בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ורמת השליטה.
 def recommend_next_exercise(progress: StudentProgress, weak_concept_id: str | None = None) -> Exercise:
     """
     בוחר את התרגיל הבא עבור הסטודנט לפי גרף הידע, רמת השליטה ופער הידע האחרון שזוהה.

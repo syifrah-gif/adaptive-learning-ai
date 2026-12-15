@@ -1,0 +1,310 @@
+{
+  "course_id": "מבוא_לניהול",
+  "course_title": "מבוא לניהול",
+  "is_programming_course": false,
+  "created_by": "שירה",
+  "concepts": [
+    {
+      "concept_id": "intro_to_management",
+      "title": "הקדמה לניהול והתפתחות תורת הניהול",
+      "description": "היכרות עם מושגי היסוד בניהול, תפקיד המנהל והתפתחות תורות הניהול לאורך ההיסטוריה.",
+      "difficulty_level": 1,
+      "prerequisites": []
+    },
+    {
+      "concept_id": "management_environment",
+      "title": "ניהול והסביבה",
+      "description": "הבנת השפעת הסביבה הפנימית והחיצונית על הפירמה וקבלת החלטות ניהוליות בהתאם.",
+      "difficulty_level": 1,
+      "prerequisites": [
+        "intro_to_management"
+      ]
+    },
+    {
+      "concept_id": "ethics_and_csr",
+      "title": "אתיקה ואחריות חברתית",
+      "description": "בחינת ההיבטים האתיים והמוסריים בפעילות ארגונית ואחריות חברתית של פירמות.",
+      "difficulty_level": 1,
+      "prerequisites": [
+        "intro_to_management"
+      ]
+    },
+    {
+      "concept_id": "decision_making",
+      "title": "קבלת החלטות",
+      "description": "תהליכי קבלת החלטות ניהוליות, מודלים ותיאוריות לפתרון בעיות בארגון.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "management_environment"
+      ]
+    },
+    {
+      "concept_id": "organizational_structure",
+      "title": "תרבות והמבנה הארגוני",
+      "description": "ניתוח השפעת התרבות הארגונית ומבנה הארגון על התנהלותו והצלחתו.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "management_environment"
+      ]
+    },
+    {
+      "concept_id": "international_management",
+      "title": "ניהול בינלאומי",
+      "description": "אתגרים בניהול פירמות הפועלות בזירה הגלובלית והבינלאומית.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "management_environment"
+      ]
+    },
+    {
+      "concept_id": "organizational_strategy",
+      "title": "אסטרטגיה ארגונית",
+      "description": "גיבוש ויישום אסטרטגיות עסקיות להשגת יתרון תחרותי ארוך טווח.",
+      "difficulty_level": 3,
+      "prerequisites": [
+        "decision_making",
+        "organizational_structure"
+      ]
+    },
+    {
+      "concept_id": "entrepreneurship",
+      "title": "ניהול ייזום ויזמות",
+      "description": "יזמות עסקית, פיתוח מיזמים חדשים וסוגיות בקניין רוחני.",
+      "difficulty_level": 3,
+      "prerequisites": [
+        "organizational_strategy"
+      ]
+    },
+    {
+      "concept_id": "leadership",
+      "title": "מנהיגות ומנהיגים",
+      "description": "תפקיד המנהיגות בארגון, סגנונות מנהיגות והנעת עובדים.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "intro_to_management"
+      ]
+    },
+    {
+      "concept_id": "hr_management",
+      "title": "ניהול משאבי אנוש",
+      "description": "גיוס, פיתוח, שימור והערכה של ההון האנושי בארגון.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "organizational_structure"
+      ]
+    },
+    {
+      "concept_id": "operations_and_quality",
+      "title": "ניהול איכות, שרות ותפעול",
+      "description": "ניהול מערכות תפעול, בקרת איכות ומתן שירות ברמה גבוהה.",
+      "difficulty_level": 2,
+      "prerequisites": [
+        "decision_management"
+      ]
+    },
+    {
+      "concept_id": "modern_trends",
+      "title": "מחקרים וכיוונים חדשים בניהול",
+      "description": "סקירת מגמות עכשוויות ומחקרים מתקדמים בעולם הניהול המודרני.",
+      "difficulty_level": 3,
+      "prerequisites": [
+        "organizational_strategy",
+        "leadership"
+      ]
+    }
+  ],
+  "exercises": [
+    {
+      "id": "ex_intro_1",
+      "concept_id": "intro_to_management",
+      "title": "הגדרת תפקיד המנהל",
+      "difficulty": 1,
+      "prompt": "הסבר בקצרה מהם שלושת התפקידים המרכזיים של מנהל בארגון לפי תורות הניהול הקלאסיות.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_intro_2",
+      "concept_id": "intro_to_management",
+      "title": "התפתחות תורת הניהול",
+      "difficulty": 2,
+      "prompt": "נתח את המעבר מגישת הניהול המדעי (של טיילור) לגישת יחסי האנוש, וציין יתרון וחיסרון של כל גישה.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_env_1",
+      "concept_id": "management_environment",
+      "title": "ניתוח סביבה חיצונית",
+      "difficulty": 1,
+      "prompt": "הגדר מהי סביבת המשימה של פירמה ותן דוגמה לשני גורמים השייכים אליה.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_env_2",
+      "concept_id": "management_environment",
+      "title": "השפעת הסביבה הכלכלית",
+      "difficulty": 2,
+      "prompt": "כיצד שינויים בריבית ובאינפלציה משפיעים על החלטותיו של מנהל בחברת קמעונאות? הסבר באריכות.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ethics_1",
+      "concept_id": "ethics_and_csr",
+      "title": "אתיקה עסקית בסיסית",
+      "difficulty": 1,
+      "prompt": "מהי אחריות חברתית של פירמה (CSR) ומדוע היא חשובה למוניטין הארגוני?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ethics_2",
+      "concept_id": "ethics_and_csr",
+      "title": "דילמה אתית ניהולית",
+      "difficulty": 2,
+      "prompt": "הצג דילמה אתית שבה מנהל נדרש לבחור בין רווחיות קצרת טווח לבין שמירה על איכות הסביבה. כיצד היית ממליץ לו לפעול?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_dec_1",
+      "concept_id": "decision_making",
+      "title": "תהליך קבלת החלטות",
+      "difficulty": 1,
+      "prompt": "פרט את השלבים המרכזיים בתהליך קבלת החלטות רציונלי בארגון.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_dec_2",
+      "concept_id": "decision_making",
+      "title": "מודל קבלת החלטות תחת אי-ודאות",
+      "difficulty": 2,
+      "prompt": "השווה בין קבלת החלטות בתנאי ודאות לבין קבלת החלטות בתנאי אי-ודאות, והדגם כיצד מנהל יכול למזער סיכונים.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_struct_1",
+      "concept_id": "organizational_structure",
+      "title": "מבנה ארגוני מטריציוני",
+      "difficulty": 1,
+      "prompt": "הגדר מהו מבנה ארגוני מטריציוני וציין מאפיין בולט אחד שלו.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_struct_2",
+      "concept_id": "organizational_structure",
+      "title": "תרבות ארגונית וביצועים",
+      "difficulty": 2,
+      "prompt": "כיצד תרבות ארגונית חזקה יכולה מצד אחד לשפר את הלכידות בארגון, ומצד שני להוות מכשול בחדשנות?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_intl_1",
+      "concept_id": "international_management",
+      "title": "אתגרי הניהול הבינלאומי",
+      "difficulty": 1,
+      "prompt": "מהם האתגרים המרכזיים העומדים בפני מנהל הפועל בשווקים זרים בעלי רקע תרבותי שונה?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_intl_2",
+      "concept_id": "international_management",
+      "title": "אסטרטגיות כניסה לשווקים בינלאומיים",
+      "difficulty": 2,
+      "prompt": "השווה בין ייצוא ישיר לבין הקמת מיזם משותף (Joint Venture) כאסטרטגיות כניסה לשוק הבינלאומי.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_strat_1",
+      "concept_id": "organizational_strategy",
+      "title": "יתרון תחרותי",
+      "difficulty": 1,
+      "prompt": "הסבר את המושג 'יתרון תחרותי' ותאר את ההבדל בין אסטרטגיית מנהיגות עלות לאסטרטגיית בידול.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_strat_2",
+      "concept_id": "organizational_strategy",
+      "title": "ניתוח אסטרטגי לפירמה",
+      "difficulty": 2,
+      "prompt": "בחר חברה מוכרת ונתח כיצד החזון והאסטרטגיה העסקית שלה מתורגמים לפעילות בשטח מול מתחרוריה.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ent_1",
+      "concept_id": "entrepreneurship",
+      "title": "יזמות עסקית",
+      "difficulty": 1,
+      "prompt": "מה ההבדל המרכזי בין יזם (Entrepreneur) לבין מנהל שכיר בארגון מסורתי (Intrapreneur)?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ent_2",
+      "concept_id": "entrepreneurship",
+      "title": "הגנה על קניין רוחני",
+      "difficulty": 2,
+      "prompt": "הסבר את החשיבות של רישום פטנטים והגנה על קניין רוחני עבור חברת סטארט-אפ טכנולוגית בשלבי הצמיחה שלה.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_lead_1",
+      "concept_id": "leadership",
+      "title": "מנהיגות לעומת ניהול",
+      "difficulty": 1,
+      "prompt": "הצג את ההבדלים המרכזיים בין ניהול לבין מנהיגות על פי הספרות המקצועית.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_lead_2",
+      "concept_id": "leadership",
+      "title": "סגנונות מנהיגות במצבי משבר",
+      "difficulty": 2,
+      "prompt": "איזה סגנון מנהיגות (למשל: אוטוקרטי מול דמוקרטי) מתאים ביותר לניהול משבר פתאומי בארגון? נמק והדגם.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_hr_1",
+      "concept_id": "hr_management",
+      "title": "גיוס ושימור עובדים",
+      "difficulty": 1,
+      "prompt": "מדוע תהליך קליטה (Onboarding) מופקד ונכון חשוב לשימור עובדים חדשים בארגון?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_hr_2",
+      "concept_id": "hr_management",
+      "title": "הערכת ביצועים",
+      "difficulty": 2,
+      "prompt": "תאר את האתגרים המרכזיים במערכת הערכת ביצועים של עובדים וכיצד מנהל משאבי אנוש יכול להתמודד עליהם.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ops_1",
+      "concept_id": "operations_and_quality",
+      "title": "ניהול איכות בסיסי",
+      "difficulty": 1,
+      "prompt": "הגדר מהי בקרת איכות ומה חשיבותה בשביעות רצון הלקוח.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_ops_2",
+      "concept_id": "operations_and_quality",
+      "title": "שיפור תהליכי שירות",
+      "difficulty": 2,
+      "prompt": "נתח את המאפיינים הייחודיים של ארגוני שירות (כגון בלתי-מוחשיות) וכיצד ניתן למדוד ולשפר את איכות השירות בהם.",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_mod_1",
+      "concept_id": "modern_trends",
+      "title": "חדשנות ניהולית בעידן הדיגיטלי",
+      "difficulty": 1,
+      "prompt": "מהי השפעת הטרנספורמציה הדיגיטלית על מודלים עסקיים מסורתיים?",
+      "starter_code": ""
+    },
+    {
+      "id": "ex_mod_2",
+      "concept_id": "modern_trends",
+      "title": "עתיד עולם הניהול",
+      "difficulty": 2,
+      "prompt": "דון באתגרים הניהוליים הנובעים מעבודה מרחוק ומניהול צוותים גלובליים מבוזרים בעידן המודרני.",
+      "starter_code": ""
+    }
+  ]
+}

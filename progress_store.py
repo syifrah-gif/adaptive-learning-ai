@@ -1,40 +1,14 @@
 import json
-import os
-import urllib.request
 from datetime import datetime
 from pathlib import Path
-from dotenv import load_dotenv
 from models import StudentProgress, SubmissionRecord
 from course_manager import get_course_data
-
-load_dotenv()
 
 DATA_DIR = Path("data")
 PROGRESS_FILE = DATA_DIR / "student_progress.json"
 
 
-def reset_from_seed() -> bool:
-    """מושך את נתוני ההתחלה הנקיים מ-Dropbox ודורס את הקובץ המקומי."""
-    seed_url = os.getenv("SEED_DATA_URL", "").strip().strip('"').strip("'")
-    if not seed_url:
-        return False
-
-    try:
-        with urllib.request.urlopen(seed_url, timeout=10) as response:
-            raw_text = response.read().decode("utf-8")
-            parsed = json.loads(raw_text)
-            if not isinstance(parsed, dict) or not parsed:
-                return False
-
-        DATA_DIR.mkdir(parents=True, exist_ok=True)
-        PROGRESS_FILE.write_text(
-            json.dumps(parsed, ensure_ascii=False, indent=2), encoding="utf-8"
-        )
-        return True
-    except Exception:
-        return False
-
-
+# קורא את קובץ ההתקדמות ומחזיר את כל הנתונים. אם הקובץ חסר או פגום, מחזיר מילון ריק.
 def _load_all() -> dict[str, dict]:
     if not PROGRESS_FILE.exists():
         return {}
@@ -44,6 +18,7 @@ def _load_all() -> dict[str, dict]:
         return {}
 
 
+# שומר את כל נתוני ההתקדמות לקובץ.
 def _save_all(data: dict[str, dict]) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     PROGRESS_FILE.write_text(
@@ -51,6 +26,7 @@ def _save_all(data: dict[str, dict]) -> None:
     )
 
 
+# מחזיר את רשימת מזהי הנושאים של קורס. אם הקורס לא נמצא, מחזיר רשימה ריקה.
 def _get_course_concept_ids(course_id: str) -> list[str]:
     course_data = get_course_data(course_id)
     if not course_data:
@@ -58,6 +34,7 @@ def _get_course_concept_ids(course_id: str) -> list[str]:
     return [c["concept_id"] for c in course_data.get("concepts", [])]
 
 
+# טוען את ההתקדמות של סטודנט בקורס. אם אין עדיין רשומה, יוצר אחת חדשה עם ציון 0 בכל נושא.
 def get_student_progress(student_name: str, course_id: str) -> StudentProgress:
     """טוען או יוצר פרופיל התקדמות אישי לסטודנטית עבור קורס ספציפי."""
     clean_name = student_name.strip() or "סטודנט אורח"
@@ -77,6 +54,7 @@ def get_student_progress(student_name: str, course_id: str) -> StudentProgress:
     return progress
 
 
+# שומר את ההתקדמות של סטודנט אחד בתוך נתוני הקורס.
 def save_student_progress(progress: StudentProgress, course_id: str) -> None:
     all_data = _load_all()
     if course_id not in all_data or not isinstance(all_data[course_id], dict):
@@ -85,6 +63,7 @@ def save_student_progress(progress: StudentProgress, course_id: str) -> None:
     _save_all(all_data)
 
 
+# מעדכן את הציון אחרי הגשה: מעלה בהצלחה, מוריד בטעות, ורושם את ההגשה בהיסטוריה.
 def update_student_progress(
     student_name: str,
     course_id: str,
@@ -121,7 +100,3 @@ def update_student_progress(
     progress.history.append(record)
     save_student_progress(progress, course_id)
     return progress
-
-
-# איפוס אוטומטי מנתוני הענן בכל הרצה מחדש של האפליקציה
-#reset_from_seed()

@@ -37,11 +37,15 @@ class LectureChunks(BaseModel):
     chunks: list[SemanticChunk]
 
 
+# פותח את מאגר החיפוש המקומי, ומחזיר את המקום שבו נשמרים קטעי השיעורים.
+# פותח את מאגר החיפוש המקומי, ומחזיר את המקום שבו נשמרים קטעי השיעורים.
 def _get_collection():
     client = chromadb.PersistentClient(path=str(CHROMA_PATH))
     return client.get_or_create_collection(name=COLLECTION_NAME)
 
 
+# בונה את ההוראות למודל: איך לחלק מצגת לקטעים, ומהם הנושאים המותרים בקורס.
+# בונה את ההוראות למודל: איך לחלק מצגת לקטעים, ומהם הנושאים המותרים בקורס.
 def _get_concepts_prompt(course_id: str) -> str:
     course_data = get_course_data(course_id)
     if not course_data:
@@ -62,6 +66,8 @@ def _get_concepts_prompt(course_id: str) -> str:
 """
 
 
+# מוציא את הטקסט מכל שקפי המצגת.
+# מוציא את הטקסט מכל שקפי המצגת.
 def _extract_pptx_text(pptx_path: Path) -> str:
     prs = Presentation(str(pptx_path))
     slides = []
@@ -76,6 +82,8 @@ def _extract_pptx_text(pptx_path: Path) -> str:
     return "\n\n".join(slides)
 
 
+# מוציא את הטקסט מכל עמודי ה-PDF.
+# מוציא את הטקסט מכל עמודי ה-PDF.
 def _extract_pdf_text(pdf_path: Path) -> str:
     reader = PdfReader(str(pdf_path))
     pages = []
@@ -86,6 +94,8 @@ def _extract_pdf_text(pdf_path: Path) -> str:
     return "\n\n".join(pages)
 
 
+# שולח טקסט של מצגת או PDF למודל, ומקבל בחזרה קטעים מסודרים לפי נושא.
+# שולח טקסט של מצגת או PDF למודל, ומקבל בחזרה קטעים מסודרים לפי נושא.
 def _process_text_document(course_id: str, file_path: Path, raw_text: str) -> list[dict]:
     if not raw_text.strip():
         return []
@@ -115,6 +125,8 @@ def _process_text_document(course_id: str, file_path: Path, raw_text: str) -> li
     ]
 
 
+# שולח תמונה למודל, ומקבל בחזרה קטעי לימוד שחולצו ממנה.
+# שולח תמונה למודל, ומקבל בחזרה קטעי לימוד שחולצו ממנה.
 def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
     mime_type, _ = mimetypes.guess_type(str(image_path))
     b64_data = base64.b64encode(image_path.read_bytes()).decode("utf-8")
@@ -154,6 +166,8 @@ def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
     ]
 
 
+# עובר על כל קבצי החומר של הקורס, מחלק אותם לקטעים, ושומר במאגר החיפוש.
+# עובר על כל קבצי החומר של הקורס, מחלק אותם לקטעים, ושומר במאגר החיפוש.
 def build_course_knowledge_base(course_id: str) -> int:
     """מעבד את כל חומרי הלימוד שהועלו לקורס ספציפי ושומר ב-ChromaDB."""
     materials_dir = get_course_materials_dir(course_id)
@@ -185,6 +199,8 @@ def build_course_knowledge_base(course_id: str) -> int:
     return len(all_chunks)
 
 
+# מחפש במאגר קטעי שיעור שקשורים לנושא ולתשובת הסטודנט.
+# מחפש במאגר קטעי שיעור שקשורים לנושא ולתשובת הסטודנט.
 def retrieve_concept_context(
     course_id: str, concept_id: str, query: str, n_results: int = 2
 ) -> str:

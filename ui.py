@@ -39,11 +39,15 @@ input, textarea {
 """
 
 
+# בונה את רשימת הקורסים שמופיעה בתפריט הבחירה.
+# בונה את רשימת הקורסים שמופיעה בתפריט הבחירה.
 def _get_course_choices() -> list[tuple[str, str]]:
     catalog = load_courses_catalog()
     return [(f"{c['course_title']} ({c['concepts_count']} נושאים)", c["course_id"]) for c in catalog]
 
 
+# בודק אם מותר לתרגל נושא: כל הנושאים הקודמים כבר עברו את סף השליטה.
+# בודק אם מותר לתרגל נושא: כל הנושאים הקודמים כבר עברו את סף השליטה.
 def _is_concept_unlocked(concept: dict, progress: StudentProgress) -> bool:
     for prereq_id in concept.get("prerequisites", []):
         if progress.mastery.get(prereq_id, 0.0) < MASTERY_THRESHOLD:
@@ -51,6 +55,8 @@ def _is_concept_unlocked(concept: dict, progress: StudentProgress) -> bool:
     return True
 
 
+# בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ומה שהסטודנט כבר סיים.
+# בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ומה שהסטודנט כבר סיים.
 def _recommend_next_exercise(
     course_data: dict, progress: StudentProgress, weak_concept_id: str | None = None
 ) -> dict:
@@ -80,6 +86,8 @@ def _recommend_next_exercise(
     return pool[0]
 
 
+# בונה את טקסט מפת השליטה: אחוז לכל נושא, וסימון אם הוא פתוח, נעול, או נשלט.
+# בונה את טקסט מפת השליטה: אחוז לכל נושא, וסימון אם הוא פתוח, נעול, או נשלט.
 def format_progress_board(course_data: dict | None, progress: StudentProgress | None) -> str:
     if not course_data or not progress:
         return "### בחרי קורס קיים או פתחי קורס חדש מסילבוס כדי להתחיל."
@@ -105,6 +113,8 @@ def format_progress_board(course_data: dict | None, progress: StudentProgress | 
     return "\n".join(lines)
 
 
+# בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, ונוסח השאלה.
+# בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, ונוסח השאלה.
 def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str:
     if not course_data or not exercise:
         return "### ממתין לבחירת קורס..."
@@ -118,6 +128,8 @@ def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str
     )
 
 
+# טוען קורס וסטודנט, ובוחר את התרגיל שיוצג על המסך.
+# טוען קורס וסטודנט, ובוחר את התרגיל שיוצג על המסך.
 def load_student_session(name: str, course_id: str | None, last_weak_id: str = ""):
     if not course_id:
         return "⚠️ אנא בחרי קורס מהרשימה או פתחי קורס חדש בלשונית השנייה.", "### לא נבחר קורס", "", "", ""
@@ -137,6 +149,8 @@ def load_student_session(name: str, course_id: str | None, last_weak_id: str = "
     )
 
 
+# שולח את התשובה לאבחון, מעדכן את הציון, ומחזיר משוב ומפת שליטה מעודכנת.
+# שולח את התשובה לאבחון, מעדכן את הציון, ומחזיר משוב ומפת שליטה מעודכנת.
 def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code: str):
     if not course_id:
         return "אנא בחרי קורס קודם.", "", ""
@@ -188,6 +202,8 @@ def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code:
     return feedback_text, board_md, last_weak
 
 
+# פותח קורס חדש מתוך סילבוס. אם הועלו גם מצגות, שומר אותן במאגר החיפוש.
+# פותח קורס חדש מתוך סילבוס. אם הועלו גם מצגות, שומר אותן במאגר החיפוש.
 def handle_create_course(student_name: str, new_course_name: str, syllabus_file, initial_materials):
     if not new_course_name or not new_course_name.strip():
         return "⚠️ חובה להזין שם קורס.", gr.update()
@@ -223,6 +239,8 @@ def handle_create_course(student_name: str, new_course_name: str, syllabus_file,
     return status_msg, gr.update(choices=_get_course_choices(), value=course_id)
 
 
+# מעתיק מצגות או PDF לקורס שנבחר, ומכניס אותם למאגר החיפוש.
+# מעתיק מצגות או PDF לקורס שנבחר, ומכניס אותם למאגר החיפוש.
 def handle_add_materials(course_id: str | None, files):
     if not course_id:
         return "⚠️ יש לבחור קורס לפני העלאת חומרי עזר."
@@ -238,6 +256,8 @@ def handle_add_materials(course_id: str | None, files):
     return f"✅ החומרים נוספו לקורס! סה״כ **{total_chunks}** מקטעים זמינים במאגר הקורס."
 
 
+# בטעינת העמוד, מרענן את תפריט הקורסים ובוחר את הראשון ברשימה.
+# בטעינת העמוד, מרענן את תפריט הקורסים ובוחר את הראשון ברשימה.
 def refresh_on_page_load():
     choices = _get_course_choices()
     selected = choices[0][1] if choices else None

@@ -63,12 +63,16 @@ class GeneratedCourseStructure(BaseModel):
 
 # --- ניהול קטלוג הקורסים המשותף ---
 
+# הופך שם קורס למזהה תיקייה: רווחים הופכים לקו תחתון, ותווים לא תקינים נמחקים.
+# הופך שם קורס למזהה תיקייה: רווחים הופכים לקו תחתון, ותווים לא תקינים נמחקים.
 def _slugify_course_id(name: str) -> str:
     clean = re.sub(r"\s+", "_", name.strip())
     clean = re.sub(r"[^\w\u0590-\u05FF_-]", "", clean)
     return clean.lower() or "course_default"
 
 
+# קורא את רשימת כל הקורסים מהקטלוג. אם אין קובץ, מחזיר רשימה ריקה.
+# קורא את רשימת כל הקורסים מהקטלוג. אם אין קובץ, מחזיר רשימה ריקה.
 def load_courses_catalog() -> list[dict]:
     """מחזיר את רשימת כל הקורסים הקיימים במערכת (משותף לכל הסטודנטים)."""
     if not CATALOG_FILE.exists():
@@ -76,6 +80,8 @@ def load_courses_catalog() -> list[dict]:
     return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
 
 
+# שומר את רשימת הקורסים לקובץ הקטלוג.
+# שומר את רשימת הקורסים לקובץ הקטלוג.
 def save_courses_catalog(catalog: list[dict]) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
     CATALOG_FILE.write_text(
@@ -84,6 +90,8 @@ def save_courses_catalog(catalog: list[dict]) -> None:
     )
 
 
+# טוען את הנושאים והתרגילים של קורס אחד. אם הקורס לא קיים, מחזיר None.
+# טוען את הנושאים והתרגילים של קורס אחד. אם הקורס לא קיים, מחזיר None.
 def get_course_data(course_id: str) -> dict | None:
     """טוען את גרף הידע והתרגילים של קורס ספציפי."""
     course_file = COURSES_DIR / course_id / "course_data.json"
@@ -92,6 +100,8 @@ def get_course_data(course_id: str) -> dict | None:
     return json.loads(course_file.read_text(encoding="utf-8"))
 
 
+# מחזיר את תיקיית החומרים של הקורס, ויוצר אותה אם היא עדיין לא קיימת.
+# מחזיר את תיקיית החומרים של הקורס, ויוצר אותה אם היא עדיין לא קיימת.
 def get_course_materials_dir(course_id: str) -> Path:
     path = COURSES_DIR / course_id / "materials"
     path.mkdir(parents=True, exist_ok=True)
@@ -100,6 +110,8 @@ def get_course_materials_dir(course_id: str) -> Path:
 
 # --- חילוץ טקסט מסילבוס ---
 
+# מוציא טקסט מקובץ PDF, מצגת, או קובץ טקסט. אם הסוג לא נתמך, מחזיר טקסט ריק.
+# מוציא טקסט מקובץ PDF, מצגת, או קובץ טקסט. אם הסוג לא נתמך, מחזיר טקסט ריק.
 def extract_text_from_file(file_path: Path) -> str:
     suffix = file_path.suffix.lower()
     if suffix == ".pdf":
@@ -126,6 +138,8 @@ def extract_text_from_file(file_path: Path) -> str:
     return ""
 
 
+# קורא סילבוס, מבקש מהמודל לבנות נושאים ותרגילים, ושומר את הקורס בקטלוג.
+# קורא סילבוס, מבקש מהמודל לבנות נושאים ותרגילים, ושומר את הקורס בקטלוג.
 def create_course_from_syllabus(
     course_name: str,
     syllabus_file_path: Path,
