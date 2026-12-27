@@ -1,26 +1,20 @@
 import base64
 import mimetypes
-import os
 from pathlib import Path
-from dotenv import load_dotenv
-from openai import OpenAI
-from pydantic import BaseModel, Field
-from pptx import Presentation
-from pypdf import PdfReader
+
 import chromadb
+from pydantic import BaseModel, Field
 
-from course_manager import get_course_data, get_course_materials_dir
-
-load_dotenv()
+from course_manager import (
+    IMAGE_EXTENSIONS,
+    extract_text_from_file,
+    get_course_data,
+    get_course_materials_dir,
+)
+from llm_client import MODEL, llm_client
 
 CHROMA_PATH = Path("data/chroma_db")
 COLLECTION_NAME = "multi_course_lectures"
-
-llm_client = OpenAI(
-    base_url=os.getenv("OPENAI_BASE_URL"),
-    api_key=os.getenv("OPENAI_API_KEY"),
-)
-MODEL = os.getenv("MODEL", "gemini-3.5-flash-lite")
 
 
 class SemanticChunk(BaseModel):
@@ -38,13 +32,11 @@ class LectureChunks(BaseModel):
 
 
 # פותח את מאגר החיפוש המקומי, ומחזיר את המקום שבו נשמרים קטעי השיעורים.
-# פותח את מאגר החיפוש המקומי, ומחזיר את המקום שבו נשמרים קטעי השיעורים.
 def _get_collection():
     client = chromadb.PersistentClient(path=str(CHROMA_PATH))
     return client.get_or_create_collection(name=COLLECTION_NAME)
 
 
-# בונה את ההוראות למודל: איך לחלק מצגת לקטעים, ומהם הנושאים המותרים בקורס.
 # בונה את ההוראות למודל: איך לחלק מצגת לקטעים, ומהם הנושאים המותרים בקורס.
 def _get_concepts_prompt(course_id: str) -> str:
     course_data = get_course_data(course_id)
@@ -66,53 +58,13 @@ def _get_concepts_prompt(course_id: str) -> str:
 """
 
 
-# מוציא את הטקסט מכל שקפי המצגת.
-# מוציא את הטקסט מכל שקפי המצגת.
-def _extract_pptx_text(pptx_path: Path) -> str:
-    prs = Presentation(str(pptx_path))
-    slides = []
-    for i, slide in enumerate(prs.slides, start=1):
-        texts = [
-            shape.text_frame.text.strip()
-            for shape in slide.shapes
-            if shape.has_text_frame and shape.text_frame.text.strip()
-        ]
-        if texts:
-            slides.append(f"--- שקף {i} ---\n" + "\n".join(texts))
-    return "\n\n".join(slides)
-
-
-# מוציא את הטקסט מכל עמודי ה-PDF.
-# מוציא את הטקסט מכל עמודי ה-PDF.
-def _extract_pdf_text(pdf_path: Path) -> str:
-    reader = PdfReader(str(pdf_path))
-    pages = []
-    for i, page in enumerate(reader.pages, start=1):
-        text = (page.extract_text() or "").strip()
-        if text:
-            pages.append(f"--- עמוד {i} ---\n{text}")
-    return "\n\n".join(pages)
-
-
-# שולח טקסט של מצגת או PDF למודל, ומקבל בחזרה קטעים מסודרים לפי נושא.
-# שולח טקסט של מצגת או PDF למודל, ומקבל בחזרה קטעים מסודרים לפי נושא.
-def _process_text_document(course_id: str, file_path: Path, raw_text: str) -> list[dict]:
-    if not raw_text.strip():
-        return []
-
-    response = llm_client.chat.completions.parse(
-        model=MODEL,
-        messages=[
-            {"role": "developer", "content": _get_concepts_prompt(course_id)},
-            {"role": "user", "content": raw_text},
-        ],
-        response_format=LectureChunks,
-    )
-
-    parsed: LectureChunks = response.choices[0].message.parsed
+# ממיר את המקטעים שהמודל החזיר לרשומות לשמירה ב-ChromaDB.
+def _build_chunk_records(
+    course_id: str, file_path: Path, parsed: LectureChunks
+) -> list[dict]:
     return [
         {
-            "id": f"{course_id}_{file_path.stem}_chunk_{idx}",
+            "id": f"{course_id}_{file_path.name}_chunk_{idx}",
             "text": f"## {chunk.title}\n\n{chunk.content}",
             "metadata": {
                 "course_id": course_id,
@@ -125,7 +77,26 @@ def _process_text_document(course_id: str, file_path: Path, raw_text: str) -> li
     ]
 
 
-# שולח תמונה למודל, ומקבל בחזרה קטעי לימוד שחולצו ממנה.
+# שולח טקסט של מצגת או PDF למודל, ומקבל בחזרה קטעים מסודרים לפי נושא.
+def _process_text_document(course_id: str, file_path: Path, raw_text: str) -> list[dict]:
+    if not raw_text.strip():
+        return []
+
+    response = llm_client.chat.completions.parse(
+        model=MODEL,
+        messages=[
+            {"role": "system", "content": _get_concepts_prompt(course_id)},
+            {"role": "user", "content": raw_text},
+        ],
+        response_format=LectureChunks,
+    )
+
+    parsed: LectureChunks | None = response.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError(f"המודל לא החזיר מקטעים תקינים עבור הקובץ: {file_path.name}")
+    return _build_chunk_records(course_id, file_path, parsed)
+
+
 # שולח תמונה למודל, ומקבל בחזרה קטעי לימוד שחולצו ממנה.
 def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
     mime_type, _ = mimetypes.guess_type(str(image_path))
@@ -135,7 +106,7 @@ def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
     response = llm_client.chat.completions.parse(
         model=MODEL,
         messages=[
-            {"role": "developer", "content": _get_concepts_prompt(course_id)},
+            {"role": "system", "content": _get_concepts_prompt(course_id)},
             {
                 "role": "user",
                 "content": [
@@ -150,43 +121,28 @@ def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
         response_format=LectureChunks,
     )
 
-    parsed: LectureChunks = response.choices[0].message.parsed
-    return [
-        {
-            "id": f"{course_id}_{image_path.stem}_chunk_{idx}",
-            "text": f"## {chunk.title}\n\n{chunk.content}",
-            "metadata": {
-                "course_id": course_id,
-                "concept_id": chunk.concept_id,
-                "source": image_path.name,
-                "title": chunk.title,
-            },
-        }
-        for idx, chunk in enumerate(parsed.chunks)
-    ]
+    parsed: LectureChunks | None = response.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError(f"המודל לא החזיר מקטעים תקינים עבור התמונה: {image_path.name}")
+    return _build_chunk_records(course_id, image_path, parsed)
 
 
-# עובר על כל קבצי החומר של הקורס, מחלק אותם לקטעים, ושומר במאגר החיפוש.
 # עובר על כל קבצי החומר של הקורס, מחלק אותם לקטעים, ושומר במאגר החיפוש.
 def build_course_knowledge_base(course_id: str) -> int:
     """מעבד את כל חומרי הלימוד שהועלו לקורס ספציפי ושומר ב-ChromaDB."""
     materials_dir = get_course_materials_dir(course_id)
     collection = _get_collection()
     all_chunks = []
-    image_extensions = {".png", ".jpg", ".jpeg", ".webp"}
 
     for file_path in sorted(materials_dir.iterdir()):
         if not file_path.is_file():
             continue
         suffix = file_path.suffix.lower()
-        if suffix == ".pptx":
-            raw_text = _extract_pptx_text(file_path)
-            all_chunks.extend(_process_text_document(course_id, file_path, raw_text))
-        elif suffix == ".pdf":
-            raw_text = _extract_pdf_text(file_path)
-            all_chunks.extend(_process_text_document(course_id, file_path, raw_text))
-        elif suffix in image_extensions:
+        if suffix in IMAGE_EXTENSIONS:
             all_chunks.extend(_process_image_file(course_id, file_path))
+        elif suffix in {".pptx", ".pdf", ".txt", ".md"}:
+            raw_text = extract_text_from_file(file_path, include_markers=True)
+            all_chunks.extend(_process_text_document(course_id, file_path, raw_text))
 
     if not all_chunks:
         return 0
@@ -200,7 +156,6 @@ def build_course_knowledge_base(course_id: str) -> int:
 
 
 # מחפש במאגר קטעי שיעור שקשורים לנושא ולתשובת הסטודנט.
-# מחפש במאגר קטעי שיעור שקשורים לנושא ולתשובת הסטודנט.
 def retrieve_concept_context(
     course_id: str, concept_id: str, query: str, n_results: int = 2
 ) -> str:
@@ -209,10 +164,16 @@ def retrieve_concept_context(
     if collection.count() == 0:
         return ""
 
+    where_filter = {"$and": [{"course_id": course_id}, {"concept_id": concept_id}]}
+    matching = collection.get(where=where_filter, include=[])
+    available = len(matching.get("ids", []))
+    if available == 0:
+        return ""
+
     results = collection.query(
         query_texts=[query],
-        n_results=n_results,
-        where={"$and": [{"course_id": course_id}, {"concept_id": concept_id}]},
+        n_results=min(n_results, available),
+        where=where_filter,
     )
     docs = results.get("documents", [[]])[0]
     return "\n\n---\n\n".join(docs) if docs else ""

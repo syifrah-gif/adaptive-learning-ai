@@ -1,8 +1,9 @@
 import json
 from datetime import datetime
 from pathlib import Path
-from models import StudentProgress, SubmissionRecord
+
 from course_manager import get_course_data
+from models import StudentProgress, SubmissionRecord
 
 DATA_DIR = Path("data")
 PROGRESS_FILE = DATA_DIR / "student_progress.json"

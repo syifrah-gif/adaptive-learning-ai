@@ -1,20 +1,9 @@
-﻿import os
-from dotenv import load_dotenv
-from openai import OpenAI
-from models import StudentSubmission, DiagnosisResult, StudentProgress
-from course_manager import get_course_data
+﻿from course_manager import get_course_data
+from llm_client import MODEL, llm_client
+from models import DiagnosisResult, StudentProgress, StudentSubmission
 from rag_store import retrieve_concept_context
 
-load_dotenv()
 
-client = OpenAI(
-    base_url=os.getenv("OPENAI_BASE_URL"),
-    api_key=os.getenv("OPENAI_API_KEY"),
-)
-MODEL = os.getenv("MODEL", "gemini-3.5-flash-lite")
-
-
-# בונה את הוראות המורה למודל, כולל רשימת הנושאים של הקורס.
 # בונה את הוראות המורה למודל, כולל רשימת הנושאים של הקורס.
 def _build_system_instructions(course_data: dict) -> str:
     concepts_list = "\n".join(
@@ -46,7 +35,6 @@ def _build_system_instructions(course_data: dict) -> str:
 """
 
 
-# שולח את תשובת הסטודנט למודל, ומחזיר אבחון: נכון או לא, מה הפער, ומשוב בעברית.
 # שולח את תשובת הסטודנט למודל, ומחזיר אבחון: נכון או לא, מה הפער, ומשוב בעברית.
 def diagnose_submission(
     submission: StudentSubmission,
@@ -85,13 +73,16 @@ def diagnose_submission(
         f"הפתרון שהסטודנט הגיש:\n{submission.code_or_answer}"
     )
 
-    response = client.beta.chat.completions.parse(
+    response = llm_client.chat.completions.parse(
         model=MODEL,
         messages=[
-            {"role": "developer", "content": _build_system_instructions(course_data)},
+            {"role": "system", "content": _build_system_instructions(course_data)},
             {"role": "user", "content": user_prompt},
         ],
         response_format=DiagnosisResult,
     )
 
-    return response.choices[0].message.parsed
+    parsed = response.choices[0].message.parsed
+    if parsed is None:
+        raise ValueError("המודל לא החזיר אבחון מובנה תקין.")
+    return parsed

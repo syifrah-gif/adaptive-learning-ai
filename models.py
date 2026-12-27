@@ -6,7 +6,7 @@ class StudentSubmission(BaseModel):
     topic: str = Field(..., description="נושא התרגול")
     exercise_id: str = Field(..., description="מזהה התרגיל שנפתר")
     exercise_prompt: str = Field(..., description="תיאור התרגיל שניתן לסטודנט")
-    code_or_answer: str = Field(..., description="קוד הרקורסיה או הפתרון שהוזן")
+    code_or_answer: str = Field(..., description="הפתרון או הקוד שהסטודנט הזין")
 
 
 class DiagnosisResult(BaseModel):

@@ -1,26 +1,19 @@
 import base64
 import json
 import mimetypes
-import os
 import re
 from pathlib import Path
-from dotenv import load_dotenv
-from openai import OpenAI
-from pydantic import BaseModel, Field
+
 from pptx import Presentation
+from pydantic import BaseModel, Field
 from pypdf import PdfReader
 
-load_dotenv()
+from llm_client import MODEL, llm_client
 
 DATA_DIR = Path("data")
 COURSES_DIR = DATA_DIR / "courses"
 CATALOG_FILE = DATA_DIR / "courses_catalog.json"
-
-llm_client = OpenAI(
-    base_url=os.getenv("OPENAI_BASE_URL"),
-    api_key=os.getenv("OPENAI_API_KEY"),
-)
-MODEL = os.getenv("MODEL", "gemini-3.5-flash-lite")
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 
 # --- מודלים מובנים לבניית קורס מתוך סילבוס (Pydantic) ---
@@ -31,10 +24,6 @@ class GeneratedExercise(BaseModel):
     title: str = Field(description="כותרת קצרה לתרגיל בעברית")
     difficulty: int = Field(ge=1, le=3, description="רמת קושי: 1=בסיסי, 2=בינוני, 3=אתגר")
     prompt: str = Field(description="נוסח השאלה או המשימה המלאה לסטודנט בעברית")
-    starter_code: str = Field(
-        default="",
-        description="קוד התחלתי אם זה קורס תכנותי, או תבנית תשובה/ריק אם זה קורס תיאורטי או מתמטי",
-    )
 
 
 class GeneratedConcept(BaseModel):
@@ -64,14 +53,12 @@ class GeneratedCourseStructure(BaseModel):
 # --- ניהול קטלוג הקורסים המשותף ---
 
 # הופך שם קורס למזהה תיקייה: רווחים הופכים לקו תחתון, ותווים לא תקינים נמחקים.
-# הופך שם קורס למזהה תיקייה: רווחים הופכים לקו תחתון, ותווים לא תקינים נמחקים.
 def _slugify_course_id(name: str) -> str:
     clean = re.sub(r"\s+", "_", name.strip())
     clean = re.sub(r"[^\w\u0590-\u05FF_-]", "", clean)
     return clean.lower() or "course_default"
 
 
-# קורא את רשימת כל הקורסים מהקטלוג. אם אין קובץ, מחזיר רשימה ריקה.
 # קורא את רשימת כל הקורסים מהקטלוג. אם אין קובץ, מחזיר רשימה ריקה.
 def load_courses_catalog() -> list[dict]:
     """מחזיר את רשימת כל הקורסים הקיימים במערכת (משותף לכל הסטודנטים)."""
@@ -80,7 +67,6 @@ def load_courses_catalog() -> list[dict]:
     return json.loads(CATALOG_FILE.read_text(encoding="utf-8"))
 
 
-# שומר את רשימת הקורסים לקובץ הקטלוג.
 # שומר את רשימת הקורסים לקובץ הקטלוג.
 def save_courses_catalog(catalog: list[dict]) -> None:
     DATA_DIR.mkdir(parents=True, exist_ok=True)
@@ -91,7 +77,6 @@ def save_courses_catalog(catalog: list[dict]) -> None:
 
 
 # טוען את הנושאים והתרגילים של קורס אחד. אם הקורס לא קיים, מחזיר None.
-# טוען את הנושאים והתרגילים של קורס אחד. אם הקורס לא קיים, מחזיר None.
 def get_course_data(course_id: str) -> dict | None:
     """טוען את גרף הידע והתרגילים של קורס ספציפי."""
     course_file = COURSES_DIR / course_id / "course_data.json"
@@ -101,44 +86,43 @@ def get_course_data(course_id: str) -> dict | None:
 
 
 # מחזיר את תיקיית החומרים של הקורס, ויוצר אותה אם היא עדיין לא קיימת.
-# מחזיר את תיקיית החומרים של הקורס, ויוצר אותה אם היא עדיין לא קיימת.
 def get_course_materials_dir(course_id: str) -> Path:
     path = COURSES_DIR / course_id / "materials"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
 
-# --- חילוץ טקסט מסילבוס ---
+# --- חילוץ טקסט מקבצים ---
 
 # מוציא טקסט מקובץ PDF, מצגת, או קובץ טקסט. אם הסוג לא נתמך, מחזיר טקסט ריק.
-# מוציא טקסט מקובץ PDF, מצגת, או קובץ טקסט. אם הסוג לא נתמך, מחזיר טקסט ריק.
-def extract_text_from_file(file_path: Path) -> str:
+def extract_text_from_file(file_path: Path, include_markers: bool = False) -> str:
     suffix = file_path.suffix.lower()
     if suffix == ".pdf":
         reader = PdfReader(str(file_path))
-        return "\n\n".join(
-            (page.extract_text() or "").strip()
-            for page in reader.pages
-            if (page.extract_text() or "").strip()
-        )
+        pages = []
+        for i, page in enumerate(reader.pages, start=1):
+            text = (page.extract_text() or "").strip()
+            if text:
+                pages.append(f"--- עמוד {i} ---\n{text}" if include_markers else text)
+        return "\n\n".join(pages)
     if suffix == ".pptx":
         prs = Presentation(str(file_path))
         slides = []
-        for slide in prs.slides:
+        for i, slide in enumerate(prs.slides, start=1):
             texts = [
                 shape.text_frame.text.strip()
                 for shape in slide.shapes
                 if shape.has_text_frame and shape.text_frame.text.strip()
             ]
             if texts:
-                slides.append("\n".join(texts))
+                body = "\n".join(texts)
+                slides.append(f"--- שקף {i} ---\n{body}" if include_markers else body)
         return "\n\n".join(slides)
     if suffix in {".txt", ".md"}:
         return file_path.read_text(encoding="utf-8")
     return ""
 
 
-# קורא סילבוס, מבקש מהמודל לבנות נושאים ותרגילים, ושומר את הקורס בקטלוג.
 # קורא סילבוס, מבקש מהמודל לבנות נושאים ותרגילים, ושומר את הקורס בקטלוג.
 def create_course_from_syllabus(
     course_name: str,
@@ -163,7 +147,6 @@ def create_course_from_syllabus(
         saved_syllabus.write_bytes(syllabus_file_path.read_bytes())
 
     suffix = syllabus_file_path.suffix.lower()
-    image_extensions = {".png", ".jpg", ".jpeg", ".webp"}
 
     instructions = """
 אתה מומחה לתכנון תוכניות לימודים אקדמיות ובניית גרפי ידע אדפטיביים.
@@ -174,10 +157,9 @@ def create_course_from_syllabus(
    - לנושא הראשון (או לנושאי היסוד) רשימת prerequisites תהיה ריקה [].
    - לנושאים מתקדמים יותר ציין אילו מזהי נושאים קודמים נדרשים לפני שניתן לתרגל אותם.
 3. צור 2 תרגילי תרגול לכל נושא (אחד ברמת קושי 1 ואחד ברמת קושי 2) המבוססים על הסילבוס, כדי שסטודנטים יוכלו להתחיל לתרגל מיד.
-   - אם זה קורס תכנותי, ספק קוד התחלתי קצר ב-starter_code. אם זה קורס תיאורטי או מתמטי, השאר את starter_code ריק.
 """
 
-    if suffix in image_extensions:
+    if suffix in IMAGE_EXTENSIONS:
         mime_type, _ = mimetypes.guess_type(str(syllabus_file_path))
         b64_data = base64.b64encode(syllabus_file_path.read_bytes()).decode("utf-8")
         user_content = [
@@ -193,13 +175,15 @@ def create_course_from_syllabus(
     response = llm_client.chat.completions.parse(
         model=MODEL,
         messages=[
-            {"role": "developer", "content": instructions},
+            {"role": "system", "content": instructions},
             {"role": "user", "content": user_content},
         ],
         response_format=GeneratedCourseStructure,
     )
 
-    structure: GeneratedCourseStructure = response.choices[0].message.parsed
+    structure: GeneratedCourseStructure | None = response.choices[0].message.parsed
+    if structure is None:
+        raise ValueError("המודל לא החזיר מבנה קורס תקין מהסילבוס.")
 
     course_payload = {
         "course_id": course_id,

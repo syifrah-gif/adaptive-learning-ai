@@ -1,14 +1,16 @@
 ﻿import shutil
 from pathlib import Path
+
 import gradio as gr
-from models import StudentSubmission, StudentProgress
-from diagnosis import diagnose_submission
+
 from course_manager import (
-    load_courses_catalog,
+    create_course_from_syllabus,
     get_course_data,
     get_course_materials_dir,
-    create_course_from_syllabus,
+    load_courses_catalog,
 )
+from diagnosis import diagnose_submission
+from models import StudentProgress, StudentSubmission
 from progress_store import get_student_progress, update_student_progress
 from rag_store import build_course_knowledge_base
 
@@ -40,13 +42,11 @@ input, textarea {
 
 
 # בונה את רשימת הקורסים שמופיעה בתפריט הבחירה.
-# בונה את רשימת הקורסים שמופיעה בתפריט הבחירה.
 def _get_course_choices() -> list[tuple[str, str]]:
     catalog = load_courses_catalog()
     return [(f"{c['course_title']} ({c['concepts_count']} נושאים)", c["course_id"]) for c in catalog]
 
 
-# בודק אם מותר לתרגל נושא: כל הנושאים הקודמים כבר עברו את סף השליטה.
 # בודק אם מותר לתרגל נושא: כל הנושאים הקודמים כבר עברו את סף השליטה.
 def _is_concept_unlocked(concept: dict, progress: StudentProgress) -> bool:
     for prereq_id in concept.get("prerequisites", []):
@@ -56,12 +56,13 @@ def _is_concept_unlocked(concept: dict, progress: StudentProgress) -> bool:
 
 
 # בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ומה שהסטודנט כבר סיים.
-# בוחר את התרגיל הבא לפי הפער האחרון, סדר הנושאים, ומה שהסטודנט כבר סיים.
 def _recommend_next_exercise(
     course_data: dict, progress: StudentProgress, weak_concept_id: str | None = None
-) -> dict:
+) -> dict | None:
     concepts = course_data.get("concepts", [])
     exercises = course_data.get("exercises", [])
+    if not exercises:
+        return None
     concepts_by_id = {c["concept_id"]: c for c in concepts}
 
     target_concept_id = None
@@ -86,7 +87,15 @@ def _recommend_next_exercise(
     return pool[0]
 
 
-# בונה את טקסט מפת השליטה: אחוז לכל נושא, וסימון אם הוא פתוח, נעול, או נשלט.
+# שומר קבצי חומר בתיקיית הקורס ומעדכן את מאגר החיפוש.
+def _save_and_index_materials(course_id: str, files) -> int:
+    mat_dir = get_course_materials_dir(course_id)
+    for f in files:
+        src = Path(f)
+        shutil.copy2(src, mat_dir / src.name)
+    return build_course_knowledge_base(course_id)
+
+
 # בונה את טקסט מפת השליטה: אחוז לכל נושא, וסימון אם הוא פתוח, נעול, או נשלט.
 def format_progress_board(course_data: dict | None, progress: StudentProgress | None) -> str:
     if not course_data or not progress:
@@ -114,7 +123,6 @@ def format_progress_board(course_data: dict | None, progress: StudentProgress | 
 
 
 # בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, ונוסח השאלה.
-# בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, ונוסח השאלה.
 def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str:
     if not course_data or not exercise:
         return "### ממתין לבחירת קורס..."
@@ -129,38 +137,46 @@ def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str
 
 
 # טוען קורס וסטודנט, ובוחר את התרגיל שיוצג על המסך.
-# טוען קורס וסטודנט, ובוחר את התרגיל שיוצג על המסך.
 def load_student_session(name: str, course_id: str | None, last_weak_id: str = ""):
     if not course_id:
-        return "⚠️ אנא בחרי קורס מהרשימה או פתחי קורס חדש בלשונית השנייה.", "### לא נבחר קורס", "", "", ""
+        return "⚠️ אנא בחרי קורס מהרשימה או פתחי קורס חדש בלשונית השנייה.", "### לא נבחר קורס", "", "", "", ""
 
     course_data = get_course_data(course_id)
     if not course_data:
-        return "⚠️ הקורס לא נמצא.", "### שגיאה בטעינת הקורס", "", "", ""
+        return "⚠️ הקורס לא נמצא.", "### שגיאה בטעינת הקורס", "", "", "", ""
 
     progress = get_student_progress(name, course_id)
     ex = _recommend_next_exercise(course_data, progress, weak_concept_id=last_weak_id or None)
+    if not ex:
+        return format_progress_board(course_data, progress), "### אין תרגילים זמינים בקורס זה", "", "", "", ""
+
     return (
         format_progress_board(course_data, progress),
         format_exercise_card(course_data, ex),
         ex["id"],
-        ex.get("starter_code", ""),
+        "",
+        "",
         "",
     )
 
 
 # שולח את התשובה לאבחון, מעדכן את הציון, ומחזיר משוב ומפת שליטה מעודכנת.
-# שולח את התשובה לאבחון, מעדכן את הציון, ומחזיר משוב ומפת שליטה מעודכנת.
 def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code: str):
     if not course_id:
-        return "אנא בחרי קורס קודם.", "", ""
+        return "⚠️ אנא בחרי קורס קודם.", gr.update(), ""
+    if not code or not code.strip():
+        return "⚠️ אנא הזיני פתרון לפני לחיצה על 'אבחן פתרון'.", gr.update(), gr.update()
 
     clean_name = name.strip() or "סטודנט אורח"
     course_data = get_course_data(course_id)
+    if not course_data:
+        return "⚠️ הקורס לא נמצא.", gr.update(), ""
     progress = get_student_progress(clean_name, course_id)
 
     exercises = course_data.get("exercises", [])
     exercise = next((e for e in exercises if e["id"] == current_ex_id), None) or _recommend_next_exercise(course_data, progress)
+    if not exercise:
+        return "⚠️ לא נמצאו תרגילים לקורס זה.", format_progress_board(course_data, progress), ""
     concept_id = exercise["concept_id"]
     concepts_map = {c["concept_id"]: c["title"] for c in course_data.get("concepts", [])}
     topic_title = concepts_map.get(concept_id, concept_id)
@@ -203,7 +219,6 @@ def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code:
 
 
 # פותח קורס חדש מתוך סילבוס. אם הועלו גם מצגות, שומר אותן במאגר החיפוש.
-# פותח קורס חדש מתוך סילבוס. אם הועלו גם מצגות, שומר אותן במאגר החיפוש.
 def handle_create_course(student_name: str, new_course_name: str, syllabus_file, initial_materials):
     if not new_course_name or not new_course_name.strip():
         return "⚠️ חובה להזין שם קורס.", gr.update()
@@ -218,13 +233,7 @@ def handle_create_course(student_name: str, new_course_name: str, syllabus_file,
     )
     course_id = course_data["course_id"]
 
-    chunks_count = 0
-    if initial_materials:
-        mat_dir = get_course_materials_dir(course_id)
-        for f in initial_materials:
-            src = Path(f)
-            shutil.copy2(src, mat_dir / src.name)
-        chunks_count = build_course_knowledge_base(course_id)
+    chunks_count = _save_and_index_materials(course_id, initial_materials) if initial_materials else 0
 
     topics_preview = "\n".join(
         f"{i}. **{c['title']}** (רמה {c['difficulty_level']})"
@@ -240,23 +249,16 @@ def handle_create_course(student_name: str, new_course_name: str, syllabus_file,
 
 
 # מעתיק מצגות או PDF לקורס שנבחר, ומכניס אותם למאגר החיפוש.
-# מעתיק מצגות או PDF לקורס שנבחר, ומכניס אותם למאגר החיפוש.
 def handle_add_materials(course_id: str | None, files):
     if not course_id:
         return "⚠️ יש לבחור קורס לפני העלאת חומרי עזר."
     if not files:
         return "⚠️ לא נבחרו קבצים."
 
-    mat_dir = get_course_materials_dir(course_id)
-    for f in files:
-        src = Path(f)
-        shutil.copy2(src, mat_dir / src.name)
-
-    total_chunks = build_course_knowledge_base(course_id)
+    total_chunks = _save_and_index_materials(course_id, files)
     return f"✅ החומרים נוספו לקורס! סה״כ **{total_chunks}** מקטעים זמינים במאגר הקורס."
 
 
-# בטעינת העמוד, מרענן את תפריט הקורסים ובוחר את הראשון ברשימה.
 # בטעינת העמוד, מרענן את תפריט הקורסים ובוחר את הראשון ברשימה.
 def refresh_on_page_load():
     choices = _get_course_choices()
@@ -339,7 +341,7 @@ with gr.Blocks(title="AI Tutor - Adaptive Learning") as demo:
     load_btn.click(
         fn=load_student_session,
         inputs=[name_input, course_dropdown],
-        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box],
+        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box, last_weak_concept],
     )
 
     submit_btn.click(
@@ -351,7 +353,7 @@ with gr.Blocks(title="AI Tutor - Adaptive Learning") as demo:
     next_ex_btn.click(
         fn=load_student_session,
         inputs=[name_input, course_dropdown, last_weak_concept],
-        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box],
+        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box, last_weak_concept],
     )
 
     add_mat_btn.click(
