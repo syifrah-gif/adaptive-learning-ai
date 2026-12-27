@@ -1,7 +1,7 @@
 # תיעוד מערכת — מערכת למידה אדפטיבית (`adaptive-learning-ai`)
 
 ## 1. מבוא וייעוד המערכת
-המערכת היא מורה פרטי אקדמי אדפטיבי המבוסס על AI. היא מאפשרת לפתוח קורס חדש מתוך קובץ סילבוס, לבנות ממנו אוטומטית רשימת נושאים מסודרת עם דרישות קדם (Prerequisites) ותרגילי פתיחה, לנהל מאגר חומרי הרצאה לחיפוש סמנטי (RAG), לבדוק את פתרונות הסטודנטים, לעדכן את רמת השליטה בכל נושא ולהמליץ על התרגיל הבא.
+המערכת היא מורה פרטי אקדמי אדפטיבי המבוסס על AI. היא מאפשרת לפתוח קורס חדש מתוך קובץ סילבוס, לבנות ממנו אוטומטית רשימת נושאים מסודרת עם דרישות קדם (Prerequisites) ותרגילי פתיחה, לנהל מאגר חומרי הרצאה לחיפוש סמנטי (RAG), לבדוק את פתרונות הסטודנטים, לזהות סוג טעות וכישלונות רצופים, לייצר שאלות חיזוק ופירוק מותאמות אישית בזמן אמת מתוך חומרי הקורס, ולעדכן את רמת השליטה בכל נושא.
 
 ## 2. איך מריצים
 מתוך תיקיית הפרויקט (באמצעות `uv`):
@@ -14,52 +14,69 @@ uv run python ui.py
 בממשק (`ui.py`) יש שתי לשוניות מרכזיות:
 1. **תרגול בקורס:**
    - בחירת שם סטודנט/ית וקורס מהקטלוג המשותף.
-   - טעינת ההתקדמות מ-`progress_store.py` ובחירת התרגיל המומלץ הבא.
-   - הגשת קוד או פתרון טקסטואלי ולחיצה על **"אבחן פתרון"**.
-   - המערכת שולפת קטעי הרצאה רלוונטיים מ-ChromaDB (`rag_store.py`), שולחת אותם יחד עם התרגיל, הפתרון ו-3 ההגשות האחרונות ל-LLM (`diagnosis.py`), ומחזירה משוב מובנה בעברית.
-   - עדכון ציוני השליטה וההיסטוריה בקובץ ההתקדמות, והצגת מפת שליטה מעודכנת.
+   - טעינת ההתקדמות מ-`progress_store.py` ובחירת התרגיל המומלץ הבא (תיבת הפתרון נפתחת ריקה, ללא קוד התחלתי מובנה מראש).
+   - הגשת קוד או פתרון טקסטואלי ולחיצה על **"אבחן פתרון"** (המערכת חוסמת הגשה ריקה כדי למנוע קריאות LLM מיותרות).
+   - המערכת שולפת קטעי הרצאה רלוונטיים מ-ChromaDB (`rag_store.py`), שולחת אותם יחד עם התרגיל, הפתרון, 3 ההגשות האחרונות ומספר הכישלונות הרצופים במושג ל-LLM (`diagnosis.py`), ומחזירה משוב מובנה בעברית כולל סיווג סוג הטעות (`error_type`).
+   - עדכון ציוני השליטה וההיסטוריה בקובץ ההתקדמות והצגת מפת שליטה מעודכנת.
+   - **מעגל חיזוק אדפטיבי בזמן אמת:**
+     - סטודנט שפותר נקי בניסיון ראשון ממשיך ישירות לתרגיל הבא במאגר הקורס (ללא יצירת שאלות מיותרות).
+     - לאחר טעות, הסטודנט נשאר לתקן את השאלה בעזרת המשוב; מיד לאחר התיקון, המערכת מייצרת בזמן אמת **שאלת חיזוק ממוקדת** מתוך חומרי הקורס ב-RAG על הטעות הספציפית (ולא עוברת לשאלה המוכנה הבאה מהמאגר).
+     - אם הסטודנט נתקע ולוחץ על *"המשך לתרגיל המומלץ הבא"* לפני שתיקן — המערכת מייצרת **שאלת פירוק בסיסית יותר (רמה 1)** לבניית ההבנה שלב-אחרי-שלב.
    - אפשרות להוסיף מצגות, קובצי PDF או תמונות לקורס הנבחר ולאנדקס אותם מיד למאגר החיפוש.
 2. **פתיחת קורס חדש (מסילבוס):**
    - הזנת שם קורס והעלאת קובץ סילבוס (חובה — PDF, PPTX, תמונה או TXT).
-   - חילוץ טקסט (או שליחת תמונה ב-Base64) ל-LLM שמחזיר מבנה קורס קשיח: נושאים, דרישות קדם ו-2 תרגילים לכל נושא.
+   - חילוץ טקסט (או שליחת תמונה ב-Base64) ל-LLM שמחזיר מבנה קורס קשיח: נושאים, דרישות קדם ו-2 תרגילי בסיס לכל נושא.
    - שמירת הקורס בקטלוג המשותף (`data/courses_catalog.json`) ויצירת תיקייה ייעודית תחת `data/courses/<course_id>/`.
    - אפשרות לצרף מצגות/סיכומים ראשונים שמאונדקסים מיד ל-ChromaDB.
 
 ## 4. הקבצים והמודולים במערכת
-* **`ui.py`** — ממשק המשתמש (Gradio), ניהול מצב (State), תצוגת מפת השליטה וכרטיס התרגיל, פתיחת קורס והעלאת חומרים, ואלגוריתם נעילת הנושאים והמלצת התרגיל הבא.
-* **`course_manager.py`** — ניהול קטלוג הקורסים, יצירת `course_id` מתוך שם הקורס (`_slugify_course_id`), חילוץ טקסט מקבצי PDF/PPTX/TXT/MD, ובניית קורס חדש מתוך סילבוס באמצעות LLM ופלט מובנה.
-* **`diagnosis.py`** — מנוע האבחון. בונה הנחיות מערכת עם רשימת צמתי הידע, שולף הקשר רלוונטי מה-RAG ו-3 הגשות אחרונות מהיסטוריית הסטודנט, ושולח ל-LLM כדי להחזיר אבחון מובנה (`DiagnosisResult`).
-* **`rag_store.py`** — ניהול מאגר ה-RAG ב-ChromaDB. חילוץ טקסט משקפי PPTX ומעמודי PDF (או עיבוד תמונות), פיצול סמנטי למקטעים (Chunks) באמצעות LLM ושיוך כל מקטע ל-`concept_id`, שמירה באוסף `multi_course_lectures` ושליפה ממוקדת לפי `course_id` ו-`concept_id`.
-* **`progress_store.py`** — קריאה וכתיבה של התקדמות הסטודנטים בקובץ `data/student_progress.json`, כולל יצירת פרופיל התחלתי עם ציון `0.0` בכל נושא ועדכון ציונים והיסטוריה אחרי כל הגשה.
-* **`models.py`** — הגדרת סכמות Pydantic לאבחון ולהתקדמות: `StudentSubmission`, `DiagnosisResult`, `SubmissionRecord`, `StudentProgress`.
+* **`llm_client.py`** — נקודת חיבור מרכזית אחת ל-LLM: טוען את `.env`, מאתחל את לקוח ה-`OpenAI` ואת משתנה `MODEL` לשימוש כל מודולי המערכת.
+* **`ui.py`** — ממשק המשתמש (Gradio), ניהול מצב סשן אדפטיבי (`adaptive_state`), תצוגת מפת השליטה וכרטיס התרגיל (כולל תגיות לשאלות חיזוק ופירוק), פתיחת קורס והעלאת חומרים, ואלגוריתם נעילת הנושאים והמלצת התרגיל הבא.
+* **`course_manager.py`** — ניהול קטלוג הקורסים, יצירת `course_id` מתוך שם הקורס (`_slugify_course_id`), חילוץ טקסט משותף מקבצי PDF/PPTX/TXT/MD (`extract_text_from_file`), ובניית קורס חדש מתוך סילבוס באמצעות LLM ופלט מובנה.
+* **`diagnosis.py`** — מנוע האבחון והיצירה האדפטיבית:
+  * `diagnose_submission` — בונה הנחיות מערכת עם רשימת צמתי הידע וכללי סיווג טעויות (`none` / `slip` / `conceptual_gap`), שולף הקשר רלוונטי מה-RAG, כישלונות רצופים ו-3 הגשות אחרונות, ומחזיר `DiagnosisResult`.
+  * `generate_adaptive_exercise` — מייצר בזמן אמת שאלת חיזוק (`reinforcement`) או שאלת פירוק (`scaffold`) ממוקדת בפער הספציפי, מבוססת `retrieve_concept_context` ב-ChromaDB, תוך מניעת כפילות מול כל השאלות שכבר הוצגו.
+* **`rag_store.py`** — ניהול מאגר ה-RAG ב-ChromaDB. חילוץ טקסט דרך `extract_text_from_file` (עבור PPTX/PDF/TXT/MD) ועיבוד תמונות, פיצול סמנטי למקטעים (Chunks) באמצעות LLM ושיוך כל מקטע ל-`concept_id`, שמירה באוסף `multi_course_lectures` (עם מזהה מבוסס שם קובץ מלא למניעת התנגשויות), ושליפה בטוחה וממוקדת לפי `course_id` ו-`concept_id`.
+* **`progress_store.py`** — קריאה וכתיבה של התקדמות הסטודנטים בקובץ `data/student_progress.json`, עדכון ציונים והיסטוריה (כולל `error_type`), ופונקציות דטרמיניסטיות לניתוח דפוסי טעות: `count_consecutive_failures`, `classify_effective_error`, ו-`required_reinforcement_count`.
+* **`models.py`** — הגדרת סכמות Pydantic וטיפוסים משותפים: `ErrorType`, `StudentSubmission`, `DiagnosisResult`, `GeneratedAdaptiveExercise`, `SubmissionRecord`, `StudentProgress`.
 
 *(הערה: הקובץ הישן `knowledge_graph.py` אינו קיים יותר במבנה הנוכחי; ניהול דרישות הקדם מתבצע ישירות דרך שדה `prerequisites` ב-`course_data.json` והפונקציה `_is_concept_unlocked` ב-`ui.py`.)*
 
 ## 5. איפה יש שימוש ב-LLM?
-הקריאות מתבצעות דרך ספריית `openai` (באמצעות `OPENAI_BASE_URL` ו-`OPENAI_API_KEY`, עם מודל ברירת מחדל `gemini-3.5-flash-lite`) ועם פלט מובנה (Structured Outputs / Pydantic):
-1. **`course_manager.py` (`create_course_from_syllabus`)** — ניתוח סילבוס (טקסט או תמונה) והפקת `GeneratedCourseStructure` (רשימת נושאים, דרישות קדם ו-2 תרגילים לכל נושא).
-2. **`rag_store.py` (`_process_text_document`, `_process_image_file`)** — פיצול סמנטי חכם של מצגות, PDF ותמונות למקטעים (`LectureChunks`), כולל איחוד שקפי אנימציה ושיוך כל מקטע ל-`concept_id` מתוך הסילבוס.
-3. **`diagnosis.py` (`diagnose_submission`)** — בדיקת פתרון הסטודנט והחזרת `DiagnosisResult` (תקין/לא תקין, פער ידע, `weak_concept_id`, משוב והמלצה לצעד הבא).
+כל הקריאות מתבצעות דרך `llm_client` ב-`llm_client.py` (באמצעות `OPENAI_BASE_URL` ו-`OPENAI_API_KEY`, עם מודל ברירת מחדל `gemini-3.5-flash-lite`) ועם פלט מובנה (Structured Outputs / Pydantic):
+1. **`course_manager.py` (`create_course_from_syllabus`)** — ניתוח סילבוס (טקסט או תמונה) והפקת `GeneratedCourseStructure` (רשימת נושאים, דרישות קדם ו-2 תרגילי בסיס לכל נושא).
+2. **`rag_store.py` (`_process_text_document`, `_process_image_file`)** — פיצול סמנטי חכם של מצגות, PDF, קובצי טקסט ותמונות למקטעים (`LectureChunks`), כולל איחוד שקפי אנימציה ושיוך כל מקטע ל-`concept_id` מתוך הסילבוס.
+3. **`diagnosis.py` (`diagnose_submission`)** — בדיקת פתרון הסטודנט והחזרת `DiagnosisResult` (תקין/לא תקין, סיווג `error_type`, פער ידע, `weak_concept_id`, משוב והמלצה לצעד הבא).
+4. **`diagnosis.py` (`generate_adaptive_exercise`)** — יצירת שאלת חיזוק או פירוק מותאמת אישית בזמן אמת (`GeneratedAdaptiveExercise`) על בסיס חומרי הקורס ב-RAG והטעות הספציפית — מופעל רק כאשר זוהו טעויות/פערים.
 
-**רכיבים דטרמיניסטיים ללא LLM:** חישוב ציוני השליטה ועדכון JSON (`progress_store.py`), נעילת נושאים והמלצת התרגיל הבא (`ui.py`), חילוץ טקסט גולמי מ-PDF/PPTX (`pypdf` / `python-pptx`), וניהול ממשק המשתמש (`gradio`).
+**רכיבים דטרמיניסטיים ללא LLM:** חישוב ציוני השליטה ועדכון JSON, ספירת כישלונות רצופים, שדרוג חומרת הטעות וקביעת מספר שאלות החיזוק (`progress_store.py`), נעילת נושאים, ניהול תור החיזוק והמלצת התרגיל הבא (`ui.py`), חילוץ טקסט גולמי מ-PDF/PPTX (`pypdf` / `python-pptx`), וניהול ממשק המשתמש (`gradio`).
 
 ## 6. מודלי הנתונים (Pydantic)
 * **ב-`models.py`:**
+  * `ErrorType`: `Literal["none", "slip", "conceptual_gap"]`.
   * `StudentSubmission`: `student_name`, `topic`, `exercise_id`, `exercise_prompt`, `code_or_answer`.
-  * `DiagnosisResult`: `is_correct`, `status`, `identified_gap`, `weak_concept_id`, `feedback`, `recommended_step`.
-  * `SubmissionRecord`: `timestamp`, `exercise_id`, `concept_id`, `is_correct`, `identified_gap`.
+  * `DiagnosisResult`: `is_correct`, `error_type`, `status`, `identified_gap`, `weak_concept_id`, `feedback`, `recommended_step`.
+  * `GeneratedAdaptiveExercise`: `title`, `difficulty`, `prompt`, `focus_reason`.
+  * `SubmissionRecord`: `timestamp`, `exercise_id`, `concept_id`, `is_correct`, `identified_gap`, `error_type` (ברירת מחדל `"none"` לתאימות לאחור).
   * `StudentProgress`: `student_name`, `mastery` (מילון `0.0` עד `1.0`), `completed_exercises`, `history`.
 * **ב-`course_manager.py`:**
-  * `GeneratedCourseStructure`: `course_title`, `is_programming_course`, `concepts` (`GeneratedConcept`), `exercises` (`GeneratedExercise`).
+  * `GeneratedCourseStructure`: `course_title`, `is_programming_course`, `concepts` (`GeneratedConcept`), `exercises` (`GeneratedExercise` ללא `starter_code`).
 * **ב-`rag_store.py`:**
   * `LectureChunks`: רשימה של `SemanticChunk` (`title`, `concept_id`, `content`).
 
-## 7. לוגיקת השליטה והמלצת התרגיל הבא
+## 7. לוגיקת השליטה, החיזוק האדפטיבי והמלצת התרגיל הבא
 * **סף שליטה (`MASTERY_THRESHOLD`):** `0.7` (70%).
+* **סף כישלונות רצופים (`FAILURE_THRESHOLD`):** `2` כישלונות רצופים באותו `concept_id` (נספרים דטרמיניסטית מתוך `progress.history` מאז ההצלחה האחרונה במושג).
 * **עדכון ציונים (`progress_store.py`):**
   * פתרון תקין (`is_correct=True`): `+0.4` לציון הנושא (עד מקסימום `1.0`) והוספת התרגיל ל-`completed_exercises`.
   * פתרון שגוי (`is_correct=False`): `-0.15` לציון הנושא (מינימום `0.0`). אם זוהה `weak_concept_id` שונה מהנושא הנוכחי ומופיע ב-`mastery`, מורידים לו `0.1` (מינימום `0.0`).
-* **בחירת התרגיל הבא (`_recommend_next_exercise` ב-`ui.py`):**
+* **מנגנון החיזוק האדפטיבי (`progress_store.py` + `diagnosis.py` + `ui.py`):**
+  * **פתרון תקין בניסיון ראשון:** אין יצירת שאלה אדפטיבית; הסטודנט מתקדם ישירות לשאלה הבאה במאגר הקורס או לנושא הבא שנפתח.
+  * **טעות רגעית (`slip`, כישלון ראשון):** הסטודנט מתקן את השאלה בעזרת המשוב ← מיד לאחר התיקון נוצרת **שאלת חיזוק 1** ממוקדת באותה טעות ← פתרון נקי בניסיון ראשון מחזיר למסלול הרגיל.
+  * **פער עקרוני (`conceptual_gap`) או $\ge 2$ כישלונות רצופים באותו מושג:** הסיווג משודרג אוטומטית לפער עקרוני ונדרשות **2 שאלות חיזוק נקיות** (שלב 1: חיזוק בסיסי; שלב 2: יישום עצמאי) לפני חזרה למסלול הרגיל.
+  * **טעות נוספת על שאלת חיזוק:** נשארים לתקן אותה, ולאחר התיקון נוצרת שאלת חיזוק חדשה (ללא כפילויות) במקום זו שנכשלה.
+  * **תקיעה ודילוג:** אם הסטודנט לוחץ *"המשך לתרגיל המומלץ הבא"* לאחר טעות בלי שהצליח לתקן — נוצרת מיד **שאלת פירוק בסיסית (רמה 1)**.
+* **בחירת התרגיל הבא במסלול הרגיל (`_recommend_next_exercise` ב-`ui.py`):**
   1. אם קיים `weak_concept_id` פתוח (שכל דרישות הקדם שלו עברו `0.7`) — מתרגלים אותו.
   2. אחרת, בוחרים את הנושא הראשון הפתוח שטרם הגיע ל-`0.7`.
   3. אחרת (אם הכול נשלט), בוחרים את הנושא האחרון בקורס.
@@ -68,14 +85,14 @@ uv run python ui.py
 ## 8. תיקיות נתונים ומאגר RAG (ChromaDB)
 * `data/courses_catalog.json` — קטלוג הקורסים המשותף לכל הסטודנטים.
 * `data/courses/<course_id>/` — תיקייה לכל קורס, הכוללת את קובץ הסילבוס המקורי (`syllabus_*`), את מבנה הקורס והתרגילים (`course_data.json`), ואת תיקיית `materials/` עם המצגות וה-PDF שהועלו.
-* `data/student_progress.json` — שמירת התקדמות אישית לפי `course_id` ושם הסטודנט.
-* `data/chroma_db/` — מסד הנתונים הווקטורי של ChromaDB (PersistentClient), באוסף `multi_course_lectures`.
-  * **שליפה (`retrieve_concept_context`):** מחזירה עד `n_results=2` מקטעים המסוננים לפי `course_id` ו-`concept_id` (`$and`).
+* `data/student_progress.json` — שמירת התקדמות אישית לפי `course_id` ושם הסטודנט (נשמר מקומית).
+* `data/chroma_db/` — מסד הנתונים הווקטורי של ChromaDB (`PersistentClient`), באוסף `multi_course_lectures`.
+  * **שליפה (`retrieve_concept_context`):** בודקת קודם כמה מקטעים קיימים עבור הסינון (`course_id` ו-`concept_id`) ומחזירה עד `n_results` מקטעים (`2` באבחון, `3` ביצירת שאלת חיזוק) מבלי להיכשל כשאין מקטעים מתאימים.
 
 ## 9. תלויות ומשתני סביבה
 * **גרסת Python נדרשת:** `>=3.12` (מתוך `pyproject.toml`).
 * **ספריות מרכזיות:** `gradio>=6.31.0`, `chromadb>=1.5.9`, `openai>=3.52.0`, `pydantic>=2.14.2`, `pypdf>=7.3.1`, `python-pptx>=1.0.2`, `python-dotenv>=1.2.4`.
-* **משתני סביבה (נטענים מקובץ `.env`):**
+* **משתני סביבה (נטענים מקובץ `.env` דרך `llm_client.py`):**
   * `OPENAI_API_KEY` — מפתח API.
   * `OPENAI_BASE_URL` — כתובת בסיס ל-API (תואם OpenAI).
   * `MODEL` — שם המודל (ברירת מחדל בקוד: `gemini-3.5-flash-lite`).
@@ -85,5 +102,4 @@ uv run python ui.py
 * **תלות בהעלאה מחדש בעת אינדוקס (`build_course_knowledge_base`):** הפונקציה עוברת בכל הפעלה על *כל* הקבצים בתיקיית `materials/` ושולחת אותם מחדש ל-LLM (אם נוספה מצגת אחת, גם הקבצים הקיימים יעובדו שוב באמצעות `upsert`).
 * **אין אימות משתמשים/סיסמאות:** זיהוי הסטודנט מתבצע לפי מחרוזת שם בלבד בשדה הטקסט (`name_input`), וכל הנתונים נשמרים מקומית בקובץ JSON יחיד (`data/student_progress.json`).
 * **מודל Embeddings ברירת מחדל של Chroma:** הקוד אינו מגדיר במפורש פונקציית Embeddings מותאמת ב-`chromadb`, ולכן נעשה שימוש בברירת המחדל של `chromadb`.
-* **תמיכה חלקית בסוגי קבצים ב-RAG:** `course_manager.py` תומך ב-`.txt` ו-`.md` עבור סילבוס, אך `build_course_knowledge_base` ב-`rag_store.py` מעבדת רק `.pptx`, `.pdf` ותמונות (`.png`, `.jpg`, `.jpeg`, `.webp`).
-````[cite: 8]
+* **שמירת תור החיזוק ברמת סשן (`gr.State`):** שאלות החיזוק הממתינות ורשימת הנוסחים למניעת כפילויות נשמרות בזיכרון הסשן הנוכחי (ולא ב-`course_data.json` המשותף), כך שריענון מלא של העמוד מאפס את תור החיזוק הממתין (היסטוריית ההגשות והכישלונות עצמה נשמרת ב-`student_progress.json`).

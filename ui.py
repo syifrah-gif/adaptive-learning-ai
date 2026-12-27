@@ -1,4 +1,5 @@
-﻿import shutil
+﻿import copy
+import shutil
 from pathlib import Path
 
 import gradio as gr
@@ -9,9 +10,16 @@ from course_manager import (
     get_course_materials_dir,
     load_courses_catalog,
 )
-from diagnosis import diagnose_submission
+from diagnosis import diagnose_submission, generate_adaptive_exercise
 from models import StudentProgress, StudentSubmission
-from progress_store import get_student_progress, update_student_progress
+from progress_store import (
+    FAILURE_THRESHOLD,
+    classify_effective_error,
+    count_consecutive_failures,
+    get_student_progress,
+    required_reinforcement_count,
+    update_student_progress,
+)
 from rag_store import build_course_knowledge_base
 
 MASTERY_THRESHOLD = 0.7
@@ -122,13 +130,103 @@ def format_progress_board(course_data: dict | None, progress: StudentProgress | 
     return "\n".join(lines)
 
 
-# בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, ונוסח השאלה.
+# יוצר מבנה מצב ריק למעקב אחרי תרגילים אדפטיביים ושאלות חיזוק במהלך הסשן.
+def _empty_adaptive_state() -> dict:
+    return {
+        "active_exercise": None,         # מילון התרגיל המוצג כרגע (רגיל או אדפטיבי)
+        "pending_exercise": None,        # שאלת חיזוק שנוצרה וממתינה ללחיצה על "המשך"
+        "remaining_reinforcements": 0,   # כמה שאלות חיזוק נקיות עוד נדרשות לפני חזרה למאגר
+        "reinforcement_context": None,   # פרטי הטעות שדורשת חיזוק (מושג, פער, סוג טעות, כישלונות)
+        "had_mistake_on_current": False, # האם הייתה לפחות טעות אחת בשאלה הנוכחית
+        "generated_prompts": [],         # נוסחי שאלות שכבר נוצרו בסשן למניעת כפילויות
+        "adaptive_counter": 0,           # מונה ליצירת מזהים ייחודיים לשאלות אדפטיביות
+    }
+
+
+# משכפל בבטחה את מצב הסשן האדפטיבי כדי למנוע שיתוף אובייקטים בין בקשות.
+def _clone_adaptive_state(adaptive_state: dict | None) -> dict:
+    if not isinstance(adaptive_state, dict):
+        return _empty_adaptive_state()
+    state = _empty_adaptive_state()
+    state.update(copy.deepcopy(adaptive_state))
+    return state
+
+
+# בונה תווית שלב קריאה בעברית עבור שאלת החיזוק (למשל "שלב 1 מתוך 2").
+def _build_step_label(ctx: dict, remaining: int, mode: str) -> str:
+    if mode == "scaffold":
+        return "שאלת פירוק מדורגת (בניית יסודות)"
+    total = max(ctx.get("total_required", remaining), remaining)
+    if total >= 2:
+        current_step = total - remaining + 1
+        stage_desc = "חיזוק בסיסי" if current_step == 1 else "יישום עצמאי"
+        return f"שלב {current_step} מתוך {total} — {stage_desc}"
+    return "שאלת חיזוק ממוקדת"
+
+
+# מפיק שאלת חיזוק או פירוק בזמן אמת מה-RAG ומעדכן את רשימת הנוסחים שכבר הוצגו.
+def _create_adaptive_for_state(
+    course_id: str,
+    course_data: dict,
+    state: dict,
+    mode: str = "reinforcement",
+) -> dict:
+    ctx = state["reinforcement_context"]
+    target_concept_id = ctx["concept_id"]
+
+    # אוסף את כל נוסחי השאלות הקיימים בנושא + השאלות האדפטיביות שכבר נוצרו למניעת כפילויות.
+    static_prompts = [
+        e["prompt"]
+        for e in course_data.get("exercises", [])
+        if e.get("concept_id") == target_concept_id
+    ]
+    existing_prompts = static_prompts + list(state["generated_prompts"])
+
+    state["adaptive_counter"] += 1
+    step_label = _build_step_label(ctx, state["remaining_reinforcements"], mode)
+
+    adaptive_ex = generate_adaptive_exercise(
+        course_id=course_id,
+        concept_id=target_concept_id,
+        identified_gap=ctx["identified_gap"],
+        effective_error_type=ctx["effective_error"],
+        consecutive_failures=ctx["consecutive_failures"],
+        existing_prompts=existing_prompts,
+        exercise_index=state["adaptive_counter"],
+        mode=mode,
+        step_label=step_label,
+    )
+    state["generated_prompts"].append(adaptive_ex["prompt"])
+    return adaptive_ex
+
+
+# בונה את כרטיס התרגיל שמוצג לסטודנט: כותרת, נושא, קושי, וסימון אם זו שאלת חיזוק אדפטיבית.
 def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str:
     if not course_data or not exercise:
         return "### ממתין לבחירת קורס..."
     difficulty_map = {1: "בסיסי ⭐", 2: "בינוני ⭐⭐", 3: "אתגר ⭐⭐⭐"}
     concepts_map = {c["concept_id"]: c["title"] for c in course_data.get("concepts", [])}
     concept_title = concepts_map.get(exercise["concept_id"], exercise["concept_id"])
+
+    if exercise.get("is_adaptive"):
+        header_badge = (
+            "🧩 שאלת פירוק מותאמת אישית"
+            if exercise.get("adaptive_mode") == "scaffold"
+            else "🎯 שאלת חיזוק מותאמת אישית"
+        )
+        step_suffix = f" ({exercise['step_label']})" if exercise.get("step_label") else ""
+        focus_line = (
+            f"\n**מיקוד החיזוק:** {exercise['focus_reason']}"
+            if exercise.get("focus_reason")
+            else ""
+        )
+        return (
+            f"### {header_badge}{step_suffix}: {exercise['title']}\n"
+            f"**נושא בסילבוס:** {concept_title} | **רמת קושי:** {difficulty_map.get(exercise.get('difficulty', 1), '')}"
+            f"{focus_line}\n\n"
+            f"{exercise['prompt']}"
+        )
+
     return (
         f"### תרגיל מומלץ עבורך: {exercise['title']}\n"
         f"**נושא בסילבוס:** {concept_title} | **רמת קושי:** {difficulty_map.get(exercise.get('difficulty', 1), '')}\n\n"
@@ -136,19 +234,62 @@ def format_exercise_card(course_data: dict | None, exercise: dict | None) -> str
     )
 
 
-# טוען קורס וסטודנט, ובוחר את התרגיל שיוצג על המסך.
-def load_student_session(name: str, course_id: str | None, last_weak_id: str = ""):
+# טוען קורס וסטודנט (מאפס מצב אדפטיבי בטעינת קורס חדש) ובוחר את התרגיל שיוצג על המסך.
+def load_student_session(
+    name: str,
+    course_id: str | None,
+    last_weak_id: str = "",
+    adaptive_state: dict | None = None,
+    reset_adaptive: bool = True,
+):
+    state = _empty_adaptive_state() if reset_adaptive else _clone_adaptive_state(adaptive_state)
+
     if not course_id:
-        return "⚠️ אנא בחרי קורס מהרשימה או פתחי קורס חדש בלשונית השנייה.", "### לא נבחר קורס", "", "", "", ""
+        return (
+            "⚠️ אנא בחרי קורס מהרשימה או פתחי קורס חדש בלשונית השנייה.",
+            "### לא נבחר קורס",
+            "",
+            "",
+            "",
+            "",
+            state,
+        )
 
     course_data = get_course_data(course_id)
     if not course_data:
-        return "⚠️ הקורס לא נמצא.", "### שגיאה בטעינת הקורס", "", "", "", ""
+        return "⚠️ הקורס לא נמצא.", "### שגיאה בטעינת הקורס", "", "", "", "", state
 
     progress = get_student_progress(name, course_id)
-    ex = _recommend_next_exercise(course_data, progress, weak_concept_id=last_weak_id or None)
+
+    # 1. אם כבר הוכנה שאלת חיזוק בעקבות תיקון טעות — מציגים אותה לפני חזרה למאגר הקורס.
+    if state["pending_exercise"]:
+        ex = state["pending_exercise"]
+        state["pending_exercise"] = None
+    # 2. אם הסטודנט נתקע בשאלה הנוכחית אחרי טעות ולחץ "המשך" — יוצרים שאלת פירוק פשוטה יותר.
+    elif state["had_mistake_on_current"] and state["reinforcement_context"]:
+        ex = _create_adaptive_for_state(course_id, course_data, state, mode="scaffold")
+    # 3. אם עדיין נותרו שאלות חיזוק נדרשות — מייצרים את שאלת החיזוק הבאה.
+    elif state["remaining_reinforcements"] > 0 and state["reinforcement_context"]:
+        ex = _create_adaptive_for_state(course_id, course_data, state, mode="reinforcement")
+    # 4. אחרת — מסלול ההתקדמות הרגיל מתוך מאגר השאלות של הקורס.
+    else:
+        ex = _recommend_next_exercise(
+            course_data, progress, weak_concept_id=last_weak_id or None
+        )
+
     if not ex:
-        return format_progress_board(course_data, progress), "### אין תרגילים זמינים בקורס זה", "", "", "", ""
+        return (
+            format_progress_board(course_data, progress),
+            "### אין תרגילים זמינים בקורס זה",
+            "",
+            "",
+            "",
+            "",
+            state,
+        )
+
+    state["active_exercise"] = ex
+    state["had_mistake_on_current"] = False
 
     return (
         format_progress_board(course_data, progress),
@@ -157,29 +298,75 @@ def load_student_session(name: str, course_id: str | None, last_weak_id: str = "
         "",
         "",
         "",
+        state,
     )
 
 
-# שולח את התשובה לאבחון, מעדכן את הציון, ומחזיר משוב ומפת שליטה מעודכנת.
-def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code: str):
+# מעביר לתרגיל המומלץ הבא תוך שמירה על תור שאלות החיזוק האדפטיביות.
+def load_next_exercise(
+    name: str,
+    course_id: str | None,
+    last_weak_id: str = "",
+    adaptive_state: dict | None = None,
+):
+    return load_student_session(
+        name=name,
+        course_id=course_id,
+        last_weak_id=last_weak_id,
+        adaptive_state=adaptive_state,
+        reset_adaptive=False,
+    )
+
+
+# שולח את התשובה לאבחון, מעדכן שליטה והיסטוריה, ומנהל את יצירת שאלות החיזוק האדפטיביות.
+def handle_diagnosis(
+    name: str,
+    course_id: str | None,
+    current_ex_id: str,
+    code: str,
+    adaptive_state: dict | None = None,
+):
+    state = _clone_adaptive_state(adaptive_state)
+
     if not course_id:
-        return "⚠️ אנא בחרי קורס קודם.", gr.update(), ""
+        return "⚠️ אנא בחרי קורס קודם.", gr.update(), "", state
     if not code or not code.strip():
-        return "⚠️ אנא הזיני פתרון לפני לחיצה על 'אבחן פתרון'.", gr.update(), gr.update()
+        return (
+            "⚠️ אנא הזיני פתרון לפני לחיצה על 'אבחן פתרון'.",
+            gr.update(),
+            gr.update(),
+            state,
+        )
 
     clean_name = name.strip() or "סטודנט אורח"
     course_data = get_course_data(course_id)
     if not course_data:
-        return "⚠️ הקורס לא נמצא.", gr.update(), ""
+        return "⚠️ הקורס לא נמצא.", gr.update(), "", state
     progress = get_student_progress(clean_name, course_id)
 
+    # מאתר קודם את התרגיל הפעיל (כדי לתמוך גם בשאלות חיזוק אדפטיביות שלא נשמרות ב-course_data.json).
+    active_ex = state.get("active_exercise")
     exercises = course_data.get("exercises", [])
-    exercise = next((e for e in exercises if e["id"] == current_ex_id), None) or _recommend_next_exercise(course_data, progress)
+    if active_ex and (not current_ex_id or active_ex.get("id") == current_ex_id):
+        exercise = active_ex
+    else:
+        exercise = next(
+            (e for e in exercises if e["id"] == current_ex_id), None
+        ) or _recommend_next_exercise(course_data, progress)
+
     if not exercise:
-        return "⚠️ לא נמצאו תרגילים לקורס זה.", format_progress_board(course_data, progress), ""
+        return (
+            "⚠️ לא נמצאו תרגילים לקורס זה.",
+            format_progress_board(course_data, progress),
+            "",
+            state,
+        )
+
+    state["active_exercise"] = exercise
     concept_id = exercise["concept_id"]
-    concepts_map = {c["concept_id"]: c["title"] for c in course_data.get("concepts", [])}
-    topic_title = concepts_map.get(concept_id, concept_id)
+    concepts_by_id = {c["concept_id"]: c for c in course_data.get("concepts", [])}
+    topic_title = concepts_by_id.get(concept_id, {}).get("title", concept_id)
+    already_completed = exercise["id"] in progress.completed_exercises
 
     submission = StudentSubmission(
         student_name=clean_name,
@@ -204,18 +391,117 @@ def handle_diagnosis(name: str, course_id: str | None, current_ex_id: str, code:
         is_correct=result.is_correct,
         identified_gap=result.identified_gap,
         weak_concept_id=result.weak_concept_id,
+        error_type=result.error_type,
     )
+
+    adaptive_note = ""
+    error_label_line = ""
+
+    if not result.is_correct:
+        # בדיקה דטרמיניסטית של כישלונות רצופים באותו מושג + שילוב עם סיווג ה-LLM.
+        consecutive_failures = count_consecutive_failures(updated_progress, concept_id)
+        effective_error = classify_effective_error(
+            result.error_type, consecutive_failures, FAILURE_THRESHOLD
+        )
+        needed = required_reinforcement_count(effective_error)
+
+        # אם זוהה מושג חלש פתוח לתרגול, החיזוק יתמקד בו; אחרת במושג התרגיל הנוכחי.
+        target_concept_id = concept_id
+        if result.weak_concept_id and result.weak_concept_id in concepts_by_id:
+            if _is_concept_unlocked(
+                concepts_by_id[result.weak_concept_id], updated_progress
+            ):
+                target_concept_id = result.weak_concept_id
+
+        # נשארים לתקן את השאלה הנוכחית, אך רושמים שנדרש חיזוק ממוקד לאחר התיקון.
+        state["had_mistake_on_current"] = True
+        state["pending_exercise"] = None
+        state["remaining_reinforcements"] = max(
+            state["remaining_reinforcements"], needed
+        )
+        state["reinforcement_context"] = {
+            "concept_id": target_concept_id,
+            "identified_gap": result.identified_gap,
+            "effective_error": effective_error,
+            "consecutive_failures": consecutive_failures,
+            "total_required": state["remaining_reinforcements"],
+        }
+
+        if effective_error == "conceptual_gap":
+            upgrade_hint = (
+                f" (שודרג אוטומטית לאחר {consecutive_failures} כישלונות רצופים בנושא)"
+                if result.error_type != "conceptual_gap"
+                and consecutive_failures >= FAILURE_THRESHOLD
+                else ""
+            )
+            error_label_line = f"סוג טעות: פער עקרוני{upgrade_hint}\n"
+        else:
+            error_label_line = "סוג טעות: טעות רגעית / נקודתית\n"
+
+        adaptive_note = (
+            "\n\n💡 נסי לתקן את הפתרון כאן וללחוץ שוב על 'אבחן פתרון'. "
+            "אחרי שתתקני, תוכן עבורך שאלת חיזוק ממוקדת על הטעות הזו "
+            "(ואם את תקועה — לחיצה על 'המשך לתרגיל המומלץ הבא' תייצר שאלת פירוק פשוטה יותר)."
+        )
+    else:
+        # מקרה א': הסטודנט תיקן את השאלה אחרי שטעה בה קודם — כעת מייצרים שאלת חיזוק לבדיקת הבנה עצמאית.
+        if (
+            state["had_mistake_on_current"]
+            and state["reinforcement_context"]
+            and state["remaining_reinforcements"] > 0
+        ):
+            state["had_mistake_on_current"] = False
+            if not state["pending_exercise"]:
+                state["pending_exercise"] = _create_adaptive_for_state(
+                    course_id, course_data, state, mode="reinforcement"
+                )
+            remaining = state["remaining_reinforcements"]
+            adaptive_note = (
+                f"\n\n🎯 כל הכבוד על התיקון! בגלל הקושי שזוהה, הוכנה עבורך שאלת חיזוק חדשה "
+                f"מתוך חומרי הקורס לבדיקת הבנה עצמאית (נותרו {remaining} שאלות חיזוק). "
+                f"לחצי על 'המשך לתרגיל המומלץ הבא'."
+            )
+        # מקרה ב': הסטודנט פתר שאלת חיזוק אדפטיבית נקי כבר בניסיון הראשון.
+        elif (
+            exercise.get("is_adaptive")
+            and not state["had_mistake_on_current"]
+            and not already_completed
+            and state["remaining_reinforcements"] > 0
+        ):
+            state["remaining_reinforcements"] -= 1
+            if (
+                state["remaining_reinforcements"] > 0
+                and state["reinforcement_context"]
+            ):
+                state["pending_exercise"] = _create_adaptive_for_state(
+                    course_id, course_data, state, mode="reinforcement"
+                )
+                remaining = state["remaining_reinforcements"]
+                adaptive_note = (
+                    f"\n\n🎯 מעולה! פתרת את שאלת החיזוק בצורה נקייה. "
+                    f"הוכנה שאלת חיזוק נוספת (נותרה {remaining}) לוודא הטמעה מלאה — "
+                    f"לחצי על 'המשך לתרגיל המומלץ הבא'."
+                )
+            else:
+                state["reinforcement_context"] = None
+                state["pending_exercise"] = None
+                adaptive_note = (
+                    "\n\n✅ כל הכבוד! הוכחת שליטה עצמאית בנקודה שחיזקנו. "
+                    "לחצי על 'המשך לתרגיל המומלץ הבא' כדי לחזור למסלול הקורס."
+                )
 
     feedback_text = (
         f"סטטוס: {result.status}\n"
+        f"{error_label_line}"
         f"פער שזוהה: {result.identified_gap}\n\n"
         f"משוב:\n{result.feedback}\n\n"
         f"המלצה לצעד הבא:\n{result.recommended_step}"
+        f"{adaptive_note}"
     )
 
     board_md = format_progress_board(course_data, updated_progress)
     last_weak = result.weak_concept_id or ""
-    return feedback_text, board_md, last_weak
+    return feedback_text, board_md, last_weak, state
 
 
 # פותח קורס חדש מתוך סילבוס. אם הועלו גם מצגות, שומר אותן במאגר החיפוש.
@@ -275,6 +561,7 @@ with gr.Blocks(title="AI Tutor - Adaptive Learning") as demo:
 
     current_exercise_id = gr.State(value="")
     last_weak_concept = gr.State(value="")
+    adaptive_state = gr.State(value=None)
 
     with gr.Row():
         name_input = gr.Textbox(label="שם הסטודנט/ית", placeholder="למשל: שירה", value="שירה")
@@ -341,19 +628,41 @@ with gr.Blocks(title="AI Tutor - Adaptive Learning") as demo:
     load_btn.click(
         fn=load_student_session,
         inputs=[name_input, course_dropdown],
-        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box, last_weak_concept],
+        outputs=[
+            progress_board,
+            exercise_display,
+            current_exercise_id,
+            code_input,
+            output_box,
+            last_weak_concept,
+            adaptive_state,
+        ],
     )
 
     submit_btn.click(
         fn=handle_diagnosis,
-        inputs=[name_input, course_dropdown, current_exercise_id, code_input],
-        outputs=[output_box, progress_board, last_weak_concept],
+        inputs=[
+            name_input,
+            course_dropdown,
+            current_exercise_id,
+            code_input,
+            adaptive_state,
+        ],
+        outputs=[output_box, progress_board, last_weak_concept, adaptive_state],
     )
 
     next_ex_btn.click(
-        fn=load_student_session,
-        inputs=[name_input, course_dropdown, last_weak_concept],
-        outputs=[progress_board, exercise_display, current_exercise_id, code_input, output_box, last_weak_concept],
+        fn=load_next_exercise,
+        inputs=[name_input, course_dropdown, last_weak_concept, adaptive_state],
+        outputs=[
+            progress_board,
+            exercise_display,
+            current_exercise_id,
+            code_input,
+            output_box,
+            last_weak_concept,
+            adaptive_state,
+        ],
     )
 
     add_mat_btn.click(

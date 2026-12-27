@@ -17,6 +17,7 @@ CHROMA_PATH = Path("data/chroma_db")
 COLLECTION_NAME = "multi_course_lectures"
 
 
+# מייצג מקטע לימוד סמנטי אחד שחולץ מחומרי הרצאה ושויך למושג מהסילבוס.
 class SemanticChunk(BaseModel):
     title: str = Field(description="כותרת קצרה וברורה של יחידת הלימוד")
     concept_id: str = Field(
@@ -27,6 +28,7 @@ class SemanticChunk(BaseModel):
     )
 
 
+# מייצג את רשימת כל המקטעים הסמנטיים שהמודל החזיר עבור קובץ הרצאה אחד.
 class LectureChunks(BaseModel):
     chunks: list[SemanticChunk]
 

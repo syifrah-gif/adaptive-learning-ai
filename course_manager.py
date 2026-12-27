@@ -18,6 +18,7 @@ IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 
 # --- מודלים מובנים לבניית קורס מתוך סילבוס (Pydantic) ---
 
+# מייצג תרגיל בודד שהמודל מייצר מתוך הסילבוס עבור נושא מסוים בקורס.
 class GeneratedExercise(BaseModel):
     id: str = Field(description="מזהה ייחודי באנגלית, למשל ex_1")
     concept_id: str = Field(description="מזהה המושג שאליו התרגיל שייך")
@@ -26,6 +27,7 @@ class GeneratedExercise(BaseModel):
     prompt: str = Field(description="נוסח השאלה או המשימה המלאה לסטודנט בעברית")
 
 
+# מייצג נושא לימוד אחד בסילבוס, כולל רמת קושי ודרישות קדם (prerequisites).
 class GeneratedConcept(BaseModel):
     concept_id: str = Field(description="מזהה באנגלית באותיות קטנות וקו תחתון, למשל recursion_basics")
     title: str = Field(description="שם הנושא בעברית כפי שמופיע בסילבוס")
@@ -37,6 +39,7 @@ class GeneratedConcept(BaseModel):
     )
 
 
+# מייצג את המבנה השלם של קורס חדש שהמודל מחזיר מניתוח הסילבוס.
 class GeneratedCourseStructure(BaseModel):
     course_title: str = Field(description="שם הקורס הרשמי כפי שמופיע בסילבוס")
     is_programming_course: bool = Field(

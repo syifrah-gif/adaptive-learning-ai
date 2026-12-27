@@ -7,6 +7,8 @@ from models import StudentProgress, SubmissionRecord
 
 DATA_DIR = Path("data")
 PROGRESS_FILE = DATA_DIR / "student_progress.json"
+# סף כישלונות רצופים באותו מושג שמשדרג אוטומטית את הטיפול לרמת פער עקרוני.
+FAILURE_THRESHOLD = 2
 
 
 # קורא את קובץ ההתקדמות ומחזיר את כל הנתונים. אם הקובץ חסר או פגום, מחזיר מילון ריק.
@@ -64,7 +66,7 @@ def save_student_progress(progress: StudentProgress, course_id: str) -> None:
     _save_all(all_data)
 
 
-# מעדכן את הציון אחרי הגשה: מעלה בהצלחה, מוריד בטעות, ורושם את ההגשה בהיסטוריה.
+# מעדכן את הציון אחרי הגשה: מעלה בהצלחה, מוריד בטעות, ורושם את ההגשה (כולל סוג הטעות) בהיסטוריה.
 def update_student_progress(
     student_name: str,
     course_id: str,
@@ -73,6 +75,7 @@ def update_student_progress(
     is_correct: bool,
     identified_gap: str,
     weak_concept_id: str | None = None,
+    error_type: str = "none",
 ) -> StudentProgress:
     progress = get_student_progress(student_name, course_id)
     current_score = progress.mastery.get(concept_id, 0.0)
@@ -97,7 +100,42 @@ def update_student_progress(
         concept_id=concept_id,
         is_correct=is_correct,
         identified_gap=identified_gap,
+        error_type="none" if is_correct else error_type,
     )
     progress.history.append(record)
     save_student_progress(progress, course_id)
     return progress
+
+
+# סופר באופן דטרמיניסטי כמה כישלונות רצופים היו לסטודנט באותו מושג מאז ההצלחה האחרונה בו.
+def count_consecutive_failures(progress: StudentProgress, concept_id: str) -> int:
+    failures = 0
+    for record in reversed(progress.history):
+        if record.concept_id != concept_id:
+            continue
+        if record.is_correct:
+            break
+        failures += 1
+    return failures
+
+
+# משלב את סיווג ה-LLM עם ספירת הכישלונות הדטרמיניסטית כדי לקבוע את חומרת הטעות בפועל.
+def classify_effective_error(
+    error_type: str,
+    consecutive_failures: int,
+    failure_threshold: int = FAILURE_THRESHOLD,
+) -> str:
+    if error_type == "none" and consecutive_failures == 0:
+        return "none"
+    if error_type == "conceptual_gap" or consecutive_failures >= failure_threshold:
+        return "conceptual_gap"
+    return "slip"
+
+
+# קובע כמה שאלות חיזוק נקיות נדרשות לפני חזרה למסלול הרגיל: 1 לטעות רגעית, 2 לפער עקרוני.
+def required_reinforcement_count(effective_error_type: str) -> int:
+    if effective_error_type == "conceptual_gap":
+        return 2
+    if effective_error_type == "slip":
+        return 1
+    return 0
