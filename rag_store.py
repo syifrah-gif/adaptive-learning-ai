@@ -55,7 +55,8 @@ def _get_concepts_prompt(course_id: str) -> str:
 1. סנן חלקים ריקים או חסרי תוכן לימודי.
 2. אם יש סדרת שקפים או עמודים שמציגה אנימציה שלב-אחר-שלב של אותה דוגמה, אחד את כולם למקטע אחד שלם וברור.
 3. שמור על כל קטעי הקוד, הנוסחאות וההגדרות במלואם ובמדויק בתוך המקטע הרלוונטי.
-4. שייך כל מקטע לאחד ממזהי המושגים הבאים מתוך סילבוס הקורס בלבד:
+4. שמור שאלות ותרגילים שמופיעים בחומר כלשונם ובמלואם, במקטע של הנושא שלהם.
+5. שייך כל מקטע לאחד ממזהי המושגים הבאים מתוך סילבוס הקורס בלבד:
 {concepts_desc}
 """
 
@@ -129,32 +130,54 @@ def _process_image_file(course_id: str, image_path: Path) -> list[dict]:
     return _build_chunk_records(course_id, image_path, parsed)
 
 
-# עובר על כל קבצי החומר של הקורס, מחלק אותם לקטעים, ושומר במאגר החיפוש.
-def build_course_knowledge_base(course_id: str) -> int:
-    """מעבד את כל חומרי הלימוד שהועלו לקורס ספציפי ושומר ב-ChromaDB."""
+# מעבד קבצים חדשים, וגם קבצים שנמצאים בתיקייה אבל חסרים במאגר (למשל אחרי הורדת הפרויקט מ-Git).
+def build_course_knowledge_base(
+    course_id: str, new_files: set[str] | None = None, reindex_all: bool = False
+) -> tuple[int, set[str]]:
+    """שומר ב-ChromaDB ומחזיר את מספר המקטעים בקורס ואת מזהי הנושאים שקיבלו חומר."""
     materials_dir = get_course_materials_dir(course_id)
     collection = _get_collection()
-    all_chunks = []
+    stored = collection.get(where={"course_id": course_id}, include=["metadatas"])
+    indexed_files = {m["source"] for m in stored["metadatas"] or []}
+    updated_concepts: set[str] = set()
 
     for file_path in sorted(materials_dir.iterdir()):
         if not file_path.is_file():
             continue
+        is_new = reindex_all or file_path.name in (new_files or set())
+        if not is_new and file_path.name in indexed_files:
+            continue
+        chunks: list[dict] = []
         suffix = file_path.suffix.lower()
         if suffix in IMAGE_EXTENSIONS:
-            all_chunks.extend(_process_image_file(course_id, file_path))
+            chunks = _process_image_file(course_id, file_path)
         elif suffix in {".pptx", ".pdf", ".txt", ".md"}:
             raw_text = extract_text_from_file(file_path, include_markers=True)
-            all_chunks.extend(_process_text_document(course_id, file_path, raw_text))
+            chunks = _process_text_document(course_id, file_path, raw_text)
+        if not chunks:
+            continue
 
-    if not all_chunks:
-        return 0
+        # מוחק מקטעים של גרסה קודמת של אותו קובץ, ואז שומר את החדשים.
+        if file_path.name in indexed_files:
+            collection.delete(
+                where={"$and": [{"course_id": course_id}, {"source": file_path.name}]}
+            )
+        collection.upsert(
+            ids=[c["id"] for c in chunks],
+            documents=[c["text"] for c in chunks],
+            metadatas=[c["metadata"] for c in chunks],
+        )
+        updated_concepts.update(c["metadata"]["concept_id"] for c in chunks)
 
-    collection.upsert(
-        ids=[c["id"] for c in all_chunks],
-        documents=[c["text"] for c in all_chunks],
-        metadatas=[c["metadata"] for c in all_chunks],
-    )
-    return len(all_chunks)
+    total = len(collection.get(where={"course_id": course_id}, include=[])["ids"])
+    return total, updated_concepts
+
+
+# מחזיר את כל חומר הלימוד שנשמר לנושא אחד, או טקסט ריק אם לא הועלה לו חומר.
+def get_concept_material(course_id: str, concept_id: str) -> str:
+    where_filter = {"$and": [{"course_id": course_id}, {"concept_id": concept_id}]}
+    stored = _get_collection().get(where=where_filter, include=["documents"])
+    return "\n\n---\n\n".join(stored["documents"] or [])
 
 
 # מחפש במאגר קטעי שיעור שקשורים לנושא ולתשובת הסטודנט.

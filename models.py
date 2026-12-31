@@ -73,3 +73,7 @@ class StudentProgress(BaseModel):
     history: list[SubmissionRecord] = Field(
         default_factory=list, description="היסטוריית הגשות"
     )
+    # ברירת מחדל None שומרת על תאימות לאחור עם קובצי התקדמות ישנים.
+    adaptive_state: dict | None = Field(
+        default=None, description="מצב חיזוק פתוח להמשך בכניסה הבאה, או None אם אין"
+    )

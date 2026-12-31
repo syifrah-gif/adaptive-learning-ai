@@ -107,6 +107,17 @@ def update_student_progress(
     return progress
 
 
+# שומר את מצב החיזוק הפתוח של הסטודנט, או מנקה אותו (None) כשאין חיזוק להשלים.
+def save_adaptive_state(
+    student_name: str, course_id: str, adaptive_state: dict | None
+) -> None:
+    progress = get_student_progress(student_name, course_id)
+    if progress.adaptive_state == adaptive_state:
+        return
+    progress.adaptive_state = adaptive_state
+    save_student_progress(progress, course_id)
+
+
 # סופר באופן דטרמיניסטי כמה כישלונות רצופים היו לסטודנט באותו מושג מאז ההצלחה האחרונה בו.
 def count_consecutive_failures(progress: StudentProgress, concept_id: str) -> int:
     failures = 0

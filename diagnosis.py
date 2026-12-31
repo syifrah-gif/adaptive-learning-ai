@@ -1,4 +1,6 @@
-﻿from course_manager import get_course_data
+﻿from uuid import uuid4
+
+from course_manager import get_course_data
 from llm_client import MODEL, llm_client
 from models import (
     DiagnosisResult,
@@ -117,7 +119,6 @@ def generate_adaptive_exercise(
     effective_error_type: str,
     consecutive_failures: int,
     existing_prompts: list[str],
-    exercise_index: int,
     mode: str = "reinforcement",
     step_label: str = "",
 ) -> dict:
@@ -185,7 +186,7 @@ def generate_adaptive_exercise(
 2. {pedagogical_goal}
 3. {course_type_hint}
 4. אסור לחזור על אף אחת מהשאלות הקודמות או רק לשנות מספרים בצורה זהה — המצא תרחיש או דוגמה חדשה.
-5. אם מצורפים קטעים מחומרי ההרצאה של הקורס, השתמש במונחים וברעיונות מתוך החומרים.
+5. אם מצורפים קטעים מחומרי ההרצאה של הקורס, השתמש במונחים וברעיונות מתוך החומרים. אל תעתיק שאלות, תרגילים או דוגמאות שמופיעים בהם, כי הסטודנט כבר פתר אותם בכיתה.
 6. אל תכלול פתרון או רמזים מוגזמים בתוך נוסח השאלה.
 """
 
@@ -213,8 +214,9 @@ def generate_adaptive_exercise(
         raise ValueError("המודל לא החזיר שאלת חיזוק תקינה.")
 
     # החזרת מילון תואם במלואו לפורמט התרגילים של course_data.json + שדות סימון אדפטיביים.
+    # הסיומת האקראית מונעת התנגשות עם מזהים מסשנים קודמים שנשמרו ב-completed_exercises.
     return {
-        "id": f"adaptive_{concept_id}_{exercise_index}",
+        "id": f"adaptive_{concept_id}_{uuid4().hex[:8]}",
         "concept_id": concept_id,
         "title": parsed.title,
         "difficulty": parsed.difficulty,

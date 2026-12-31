@@ -34,6 +34,7 @@ uv run python ui.py
 * **`diagnosis.py`** — מנוע האבחון והיצירה האדפטיבית:
   * `diagnose_submission` — בונה הנחיות מערכת עם רשימת צמתי הידע וכללי סיווג טעויות (`none` / `slip` / `conceptual_gap`), שולף הקשר רלוונטי מה-RAG, כישלונות רצופים ו-3 הגשות אחרונות, ומחזיר `DiagnosisResult`.
   * `generate_adaptive_exercise` — מייצר בזמן אמת שאלת חיזוק (`reinforcement`) או שאלת פירוק (`scaffold`) ממוקדת בפער הספציפי, מבוססת `retrieve_concept_context` ב-ChromaDB, תוך מניעת כפילות מול כל השאלות שכבר הוצגו.
+* **`question_bank.py`** — בניית שאלות הבסיס מחומרי הלימוד: `rebuild_questions_from_material` מחליפה את שאלות הנושאים שקיבלו חומר (2 לנושא, עם `source: "material"`), ו-`has_material_questions` בודקת אם לנושא יש שאלות מהחומר.
 * **`rag_store.py`** — ניהול מאגר ה-RAG ב-ChromaDB. חילוץ טקסט דרך `extract_text_from_file` (עבור PPTX/PDF/TXT/MD) ועיבוד תמונות, פיצול סמנטי למקטעים (Chunks) באמצעות LLM ושיוך כל מקטע ל-`concept_id`, שמירה באוסף `multi_course_lectures` (עם מזהה מבוסס שם קובץ מלא למניעת התנגשויות), ושליפה בטוחה וממוקדת לפי `course_id` ו-`concept_id`.
 * **`progress_store.py`** — קריאה וכתיבה של התקדמות הסטודנטים בקובץ `data/student_progress.json`, עדכון ציונים והיסטוריה (כולל `error_type`), ופונקציות דטרמיניסטיות לניתוח דפוסי טעות: `count_consecutive_failures`, `classify_effective_error`, ו-`required_reinforcement_count`.
 * **`models.py`** — הגדרת סכמות Pydantic וטיפוסים משותפים: `ErrorType`, `StudentSubmission`, `DiagnosisResult`, `GeneratedAdaptiveExercise`, `SubmissionRecord`, `StudentProgress`.
@@ -44,8 +45,9 @@ uv run python ui.py
 כל הקריאות מתבצעות דרך `llm_client` ב-`llm_client.py` (באמצעות `OPENAI_BASE_URL` ו-`OPENAI_API_KEY`, עם מודל ברירת מחדל `gemini-3.5-flash-lite`) ועם פלט מובנה (Structured Outputs / Pydantic):
 1. **`course_manager.py` (`create_course_from_syllabus`)** — ניתוח סילבוס (טקסט או תמונה) והפקת `GeneratedCourseStructure` (רשימת נושאים, דרישות קדם ו-2 תרגילי בסיס לכל נושא).
 2. **`rag_store.py` (`_process_text_document`, `_process_image_file`)** — פיצול סמנטי חכם של מצגות, PDF, קובצי טקסט ותמונות למקטעים (`LectureChunks`), כולל איחוד שקפי אנימציה ושיוך כל מקטע ל-`concept_id` מתוך הסילבוס.
-3. **`diagnosis.py` (`diagnose_submission`)** — בדיקת פתרון הסטודנט והחזרת `DiagnosisResult` (תקין/לא תקין, סיווג `error_type`, פער ידע, `weak_concept_id`, משוב והמלצה לצעד הבא).
-4. **`diagnosis.py` (`generate_adaptive_exercise`)** — יצירת שאלת חיזוק או פירוק מותאמת אישית בזמן אמת (`GeneratedAdaptiveExercise`) על בסיס חומרי הקורס ב-RAG והטעות הספציפית — מופעל רק כאשר זוהו טעויות/פערים.
+3. **`question_bank.py` (`_generate_concept_questions`)** — שאלות לנושא אחד אך ורק מחומר הלימוד שלו: שאלות חדשות בסגנון החומר. שאלות ותרגילים שמופיעים בו משמשים דוגמה לסגנון ולא מועתקים, כי הסטודנט כבר פתר אותם בכיתה.
+4. **`diagnosis.py` (`diagnose_submission`)** — בדיקת פתרון הסטודנט והחזרת `DiagnosisResult` (תקין/לא תקין, סיווג `error_type`, פער ידע, `weak_concept_id`, משוב והמלצה לצעד הבא).
+5. **`diagnosis.py` (`generate_adaptive_exercise`)** — יצירת שאלת חיזוק או פירוק מותאמת אישית בזמן אמת (`GeneratedAdaptiveExercise`) על בסיס חומרי הקורס ב-RAG והטעות הספציפית — מופעל רק כאשר זוהו טעויות/פערים.
 
 **רכיבים דטרמיניסטיים ללא LLM:** חישוב ציוני השליטה ועדכון JSON, ספירת כישלונות רצופים, שדרוג חומרת הטעות וקביעת מספר שאלות החיזוק (`progress_store.py`), נעילת נושאים, ניהול תור החיזוק והמלצת התרגיל הבא (`ui.py`), חילוץ טקסט גולמי מ-PDF/PPTX (`pypdf` / `python-pptx`), וניהול ממשק המשתמש (`gradio`).
 
@@ -56,7 +58,7 @@ uv run python ui.py
   * `DiagnosisResult`: `is_correct`, `error_type`, `status`, `identified_gap`, `weak_concept_id`, `feedback`, `recommended_step`.
   * `GeneratedAdaptiveExercise`: `title`, `difficulty`, `prompt`, `focus_reason`.
   * `SubmissionRecord`: `timestamp`, `exercise_id`, `concept_id`, `is_correct`, `identified_gap`, `error_type` (ברירת מחדל `"none"` לתאימות לאחור).
-  * `StudentProgress`: `student_name`, `mastery` (מילון `0.0` עד `1.0`), `completed_exercises`, `history`.
+  * `StudentProgress`: `student_name`, `mastery` (מילון `0.0` עד `1.0`), `completed_exercises`, `history`, `adaptive_state` (מצב חיזוק פתוח, או `None`).
 * **ב-`course_manager.py`:**
   * `GeneratedCourseStructure`: `course_title`, `is_programming_course`, `concepts` (`GeneratedConcept`), `exercises` (`GeneratedExercise` ללא `starter_code`).
 * **ב-`rag_store.py`:**
@@ -73,7 +75,13 @@ uv run python ui.py
   * **טעות רגעית (`slip`, כישלון ראשון):** הסטודנט מתקן את השאלה בעזרת המשוב ← מיד לאחר התיקון נוצרת **שאלת חיזוק 1** ממוקדת באותה טעות ← פתרון נקי בניסיון ראשון מחזיר למסלול הרגיל.
   * **פער עקרוני (`conceptual_gap`) או $\ge 2$ כישלונות רצופים באותו מושג:** הסיווג משודרג אוטומטית לפער עקרוני ונדרשות **2 שאלות חיזוק נקיות** (שלב 1: חיזוק בסיסי; שלב 2: יישום עצמאי) לפני חזרה למסלול הרגיל.
   * **טעות נוספת על שאלת חיזוק:** נשארים לתקן אותה, ולאחר התיקון נוצרת שאלת חיזוק חדשה (ללא כפילויות) במקום זו שנכשלה.
+  * **המשך אחרי התנתקות:** כל עוד נותרו שאלות חיזוק, מצב החיזוק נשמר ב-`student_progress.json` לכל סטודנט וקורס. בכניסה הבאה הסטודנט חוזר לאותה שאלה או לשאלת החיזוק שהוכנה לו, והמצב נמחק כשהחיזוק מסתיים.
+  * **מזהי שאלות חיזוק:** לכל שאלה שנוצרת יש סיומת אקראית (`adaptive_<concept_id>_<8 תווים>`), כדי שלא תתנגש עם שאלות מסשנים קודמים.
   * **תקיעה ודילוג:** אם הסטודנט לוחץ *"המשך לתרגיל המומלץ הבא"* לאחר טעות בלי שהצליח לתקן — נוצרת מיד **שאלת פירוק בסיסית (רמה 1)**.
+* **מקור שאלות הבסיס (`question_bank.py` + `ui.py`):**
+  * הנושאים, הסדר ודרישות הקדם נקבעים תמיד לפי הסילבוס.
+  * העלאת חומר מחליפה את השאלות של כל נושא שהחומר עוסק בו, לכל הסטודנטים בקורס. אם הבנייה נכשלה, השאלות הקודמות נשארות.
+  * בנושא בלי חומר נשארות השאלות מהסילבוס ומידע כללי, והסטודנט מקבל הודעה קופצת בהגעה לנושא והודעה קבועה מעל התרגיל. ההודעה לא חוסמת את התרגול.
 * **בחירת התרגיל הבא במסלול הרגיל (`_recommend_next_exercise` ב-`ui.py`):**
   1. אם קיים `weak_concept_id` פתוח (שכל דרישות הקדם שלו עברו `0.7`) — מתרגלים אותו.
   2. אחרת, בוחרים את הנושא הראשון הפתוח שטרם הגיע ל-`0.7`.
@@ -97,7 +105,7 @@ uv run python ui.py
 
 ## 10. מגבלות ידועות של המערכת
 * **אין הרצת קוד בפועל (No Sandbox Execution):** הבדיקה והאבחון ב-`diagnosis.py` נעשים אך ורק באמצעות LLM המנתח את הקוד/תשובה כטקסט; הקוד של הסטודנט לא מורץ ולא נבדק מול טסטים אוטומטיים.
-* **תלות בהעלאה מחדש בעת אינדוקס (`build_course_knowledge_base`):** הפונקציה עוברת בכל הפעלה על *כל* הקבצים בתיקיית `materials/` ושולחת אותם מחדש ל-LLM (אם נוספה מצגת אחת, גם הקבצים הקיימים יעובדו שוב באמצעות `upsert`).
+* **חומרים שנקראים כטקסט בלבד:** מ-PPTX ו-PDF מחולץ רק טקסט, ולכן שאלה שמופיעה בתוך תמונה או תרשים במצגת לא תזוהה.
+* **מאגר החיפוש אינו ב-Git:** `data/chroma_db` נוצר מקומית. קבצים שקיימים ב-`materials/` וחסרים במאגר מעובדים אוטומטית בהעלאת החומרים הבאה לאותו קורס.
 * **אין אימות משתמשים/סיסמאות:** זיהוי הסטודנט מתבצע לפי מחרוזת שם בלבד בשדה הטקסט (`name_input`), וכל הנתונים נשמרים מקומית בקובץ JSON יחיד (`data/student_progress.json`).
 * **מודל Embeddings ברירת מחדל של Chroma:** הקוד אינו מגדיר במפורש פונקציית Embeddings מותאמת ב-`chromadb`, ולכן נעשה שימוש בברירת המחדל של `chromadb`.
-* **שמירת תור החיזוק ברמת סשן (`gr.State`):** שאלות החיזוק הממתינות ורשימת הנוסחים למניעת כפילויות נשמרות בזיכרון הסשן הנוכחי (ולא ב-`course_data.json` המשותף), כך שריענון מלא של העמוד מאפס את תור החיזוק הממתין (היסטוריית ההגשות והכישלונות עצמה נשמרת ב-`student_progress.json`).

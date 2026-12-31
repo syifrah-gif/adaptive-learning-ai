@@ -18,6 +18,7 @@ uv run python ui.py
 - `llm_client.py` — חיבור משותף למודל השפה (LLM)
 - `course_manager.py` — פתיחת קורס מתוך סילבוס, ושמירת רשימת הקורסים
 - `diagnosis.py` — בדיקת התשובה ומשוב
+- `question_bank.py` — בניית שאלות מתוך חומרי הלימוד
 - `rag_store.py` — שמירה וחיפוש בתוך מצגות ו-PDF של השיעורים
 - `progress_store.py` — שמירת ההתקדמות של כל סטודנט
 - `models.py` — צורת הנתונים: תשובה, אבחון, התקדמות

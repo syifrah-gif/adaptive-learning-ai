@@ -88,6 +88,14 @@ def get_course_data(course_id: str) -> dict | None:
     return json.loads(course_file.read_text(encoding="utf-8"))
 
 
+# שומר את הנושאים והתרגילים של קורס אחד.
+def save_course_data(course_id: str, course_data: dict) -> None:
+    (COURSES_DIR / course_id / "course_data.json").write_text(
+        json.dumps(course_data, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+
+
 # מחזיר את תיקיית החומרים של הקורס, ויוצר אותה אם היא עדיין לא קיימת.
 def get_course_materials_dir(course_id: str) -> Path:
     path = COURSES_DIR / course_id / "materials"
@@ -197,10 +205,7 @@ def create_course_from_syllabus(
         "exercises": [e.model_dump() for e in structure.exercises],
     }
 
-    (course_dir / "course_data.json").write_text(
-        json.dumps(course_payload, ensure_ascii=False, indent=2),
-        encoding="utf-8",
-    )
+    save_course_data(course_id, course_payload)
 
     # עדכון הקטלוג המשותף לכל הסטודנטים
     catalog = [c for c in load_courses_catalog() if c["course_id"] != course_id]

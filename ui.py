@@ -20,11 +20,14 @@ from progress_store import (
     count_consecutive_failures,
     get_student_progress,
     required_reinforcement_count,
+    save_adaptive_state,
     update_student_progress,
 )
+from question_bank import has_material_questions, rebuild_questions_from_material
 from rag_store import build_course_knowledge_base
 
 MASTERY_THRESHOLD = 0.7
+STUCK_BTN_LABEL = "🧩 תקועה? עבור לשאלת פירוק פשוטה יותר ⬅️"
 
 # ערכת נושא מודרנית עם פונט עברי נקי (Heebo) ופונט קוד קריא.
 app_theme = gr.themes.Soft(
@@ -505,20 +508,25 @@ def _wrap_ltr_match(match: re.Match) -> str:
             break
     if not token:
         return suffix
-    return f'<bdi dir="ltr">{token}</bdi>{suffix}'
+    return f'<bdi dir="ltr">{html.escape(token)}</bdi>{suffix}'
 
 
 # מבודד מילים וביטויים באנגלית ב-<bdi dir="ltr"> כדי שנקודות, פסיקים וסוגריים בעברית יישארו בצד הנכון.
 def _isolate_ltr_inline(text: str) -> str:
-    escaped = html.escape(text or "")
+    # ההמרה ל-HTML נעשית על כל קטע בנפרד: המרה מראש גורמת ל-quot שבתוך &quot; להיחשב כמילה באנגלית.
     # מפצל קוד בתוך backticks כדי שיקבל תגית <code dir="ltr"> בלי לעבור פעמיים.
-    parts = re.split(r"(`[^`]+`)", escaped)
+    parts = re.split(r"(`[^`]+`)", text or "")
     result = []
     for part in parts:
         if part.startswith("`") and part.endswith("`") and len(part) >= 2:
-            result.append(f'<code dir="ltr">{part[1:-1]}</code>')
+            result.append(f'<code dir="ltr">{html.escape(part[1:-1])}</code>')
         else:
-            result.append(_LTR_RUN_RE.sub(_wrap_ltr_match, part))
+            pos = 0
+            for match in _LTR_RUN_RE.finditer(part):
+                result.append(html.escape(part[pos : match.start()]))
+                result.append(_wrap_ltr_match(match))
+                pos = match.end()
+            result.append(html.escape(part[pos:]))
     return "".join(result)
 
 
@@ -591,13 +599,33 @@ def _recommend_next_exercise(
     return pool[0]
 
 
-# שומר קבצי חומר בתיקיית הקורס ומעדכן את מאגר החיפוש.
-def _save_and_index_materials(course_id: str, files) -> int:
+# שומר קבצי חומר, מעדכן את מאגר החיפוש, ובונה מהם שאלות לנושאים שהחומר עוסק בהם.
+def _save_and_index_materials(
+    course_id: str, files, reindex_all: bool = False
+) -> tuple[int, list[str], list[str]]:
     mat_dir = get_course_materials_dir(course_id)
     for f in files:
         src = Path(f)
         shutil.copy2(src, mat_dir / src.name)
-    return build_course_knowledge_base(course_id)
+    total_chunks, updated_concepts = build_course_knowledge_base(
+        course_id, {Path(f).name for f in files}, reindex_all
+    )
+    built, failed = rebuild_questions_from_material(course_id, updated_concepts)
+    return total_chunks, built, failed
+
+
+# בונה הודעה לנושא שלא הועלה לו חומר לימוד. מחזיר טקסט ריק אם השאלות נבנו מחומר.
+def _missing_material_message(course_data: dict, concept_id: str) -> str:
+    if has_material_questions(course_data, concept_id):
+        return ""
+    title = next(
+        (c["title"] for c in course_data["concepts"] if c["concept_id"] == concept_id),
+        concept_id,
+    )
+    return (
+        f"לא הועלו חומרי לימוד לנושא: {title}. השאלות מבוססות על הסילבוס ועל ידע כללי. "
+        "אפשר להמשיך כרגיל, או להעלות מצגת דרך 'הוסף חומרים' ולקבל שאלות מתוך החומר."
+    )
 
 
 # יוצר מבנה מצב ריק למעקב אחרי תרגילים אדפטיביים ושאלות חיזוק במהלך הסשן.
@@ -609,7 +637,6 @@ def _empty_adaptive_state() -> dict:
         "reinforcement_context": None,   # פרטי הטעות שדורשת חיזוק (מושג, פער, סוג טעות, כישלונות)
         "had_mistake_on_current": False, # האם הייתה לפחות טעות אחת בשאלה הנוכחית
         "generated_prompts": [],         # נוסחי שאלות שכבר נוצרו בסשן למניעת כפילויות
-        "adaptive_counter": 0,           # מונה ליצירת מזהים ייחודיים לשאלות אדפטיביות
     }
 
 
@@ -619,6 +646,24 @@ def _clone_adaptive_state(adaptive_state: dict | None) -> dict:
         return _empty_adaptive_state()
     state = _empty_adaptive_state()
     state.update(copy.deepcopy(adaptive_state))
+    return state
+
+
+# שומר את מצב החיזוק בקובץ ההתקדמות כל עוד נותרו שאלות חיזוק, ומנקה אותו כשהחיזוק הסתיים.
+def _persist_adaptive_state(name: str, course_id: str, state: dict) -> None:
+    has_open_reinforcement = (
+        state["remaining_reinforcements"] > 0 and state["reinforcement_context"]
+    )
+    save_adaptive_state(name, course_id, state if has_open_reinforcement else None)
+
+
+# משחזר מצב חיזוק שנשמר בכניסה קודמת. אם הנושא כבר לא קיים בקורס, מתחיל ממצב ריק.
+def _restore_adaptive_state(course_data: dict, progress: StudentProgress) -> dict:
+    state = _clone_adaptive_state(progress.adaptive_state)
+    ctx = state["reinforcement_context"]
+    concept_ids = {c["concept_id"] for c in course_data.get("concepts", [])}
+    if not ctx or ctx.get("concept_id") not in concept_ids:
+        return _empty_adaptive_state()
     return state
 
 
@@ -652,7 +697,6 @@ def _create_adaptive_for_state(
     ]
     existing_prompts = static_prompts + list(state["generated_prompts"])
 
-    state["adaptive_counter"] += 1
     step_label = _build_step_label(ctx, state["remaining_reinforcements"], mode)
 
     adaptive_ex = generate_adaptive_exercise(
@@ -662,7 +706,6 @@ def _create_adaptive_for_state(
         effective_error_type=ctx["effective_error"],
         consecutive_failures=ctx["consecutive_failures"],
         existing_prompts=existing_prompts,
-        exercise_index=state["adaptive_counter"],
         mode=mode,
         step_label=step_label,
     )
@@ -914,7 +957,9 @@ def format_exercise_card(
                 "</div>"
             )
 
+    notice = _missing_material_message(course_data, exercise["concept_id"])
     return (
+        f'<div style="margin-bottom:12px;">{format_notice_box(notice)}</div>'
         f'<div class="{card_cls}" dir="rtl">'
         '<div class="ex-badges">'
         f"{adaptive_badge}"
@@ -986,17 +1031,17 @@ def format_feedback_card(
     )
 
 
-# טוען קורס וסטודנט (מאפס מצב אדפטיבי בטעינת קורס חדש) ובוחר את התרגיל שיוצג על המסך.
+# טוען קורס וסטודנט (בכניסה לקורס משחזר חיזוק שלא הושלם) ובוחר את התרגיל שיוצג על המסך.
 def load_student_session(
     name: str,
     course_id: str | None,
     last_weak_id: str = "",
     adaptive_state: dict | None = None,
-    reset_adaptive: bool = True,
+    resume_saved: bool = True,
 ):
     state = (
         _empty_adaptive_state()
-        if reset_adaptive
+        if resume_saved
         else _clone_adaptive_state(adaptive_state)
     )
     default_next_btn = gr.update(
@@ -1033,9 +1078,25 @@ def load_student_session(
         )
 
     progress = get_student_progress(name, course_id)
+    if resume_saved:
+        state = _restore_adaptive_state(course_data, progress)
+
+    # בכניסה מחדש חוזרים לאותה שאלה אם היא טרם נפתרה, או אם נרשמה בה טעות שטרם תוקנה.
+    active_ex = state["active_exercise"]
+    resume_active = bool(
+        resume_saved
+        and active_ex
+        and not state["pending_exercise"]
+        and (
+            state["had_mistake_on_current"]
+            or active_ex["id"] not in progress.completed_exercises
+        )
+    )
 
     # 1. אם כבר הוכנה שאלת חיזוק בעקבות תיקון טעות — מציגים אותה לפני חזרה למאגר הקורס.
-    if state["pending_exercise"]:
+    if resume_active:
+        ex = active_ex
+    elif state["pending_exercise"]:
         ex = state["pending_exercise"]
         state["pending_exercise"] = None
     # 2. אם הסטודנט נתקע בשאלה הנוכחית אחרי טעות ולחץ "המשך" — יוצרים שאלת פירוק פשוטה יותר.
@@ -1066,8 +1127,18 @@ def load_student_session(
             default_next_btn,
         )
 
+    # ההודעה קופצת רק בהגעה לנושא (או בכניסה לקורס), ולא בכל מעבר בין שאלות באותו נושא.
+    if resume_saved or not active_ex or active_ex["concept_id"] != ex["concept_id"]:
+        notice = _missing_material_message(course_data, ex["concept_id"])
+        if notice:
+            gr.Warning(notice, title="אין חומרי לימוד לנושא הזה", duration=10)
+
     state["active_exercise"] = ex
-    state["had_mistake_on_current"] = False
+    if not resume_active:
+        state["had_mistake_on_current"] = False
+    elif state["had_mistake_on_current"]:
+        default_next_btn = gr.update(value=STUCK_BTN_LABEL, variant="secondary")
+    _persist_adaptive_state(name, course_id, state)
 
     return (
         format_progress_board(course_data, progress),
@@ -1095,7 +1166,7 @@ def load_next_exercise(
         course_id=course_id,
         last_weak_id=last_weak_id,
         adaptive_state=adaptive_state,
-        reset_adaptive=False,
+        resume_saved=False,
     )
 
 
@@ -1143,7 +1214,7 @@ def handle_login(student_name: str, course_id: str | None):
             gr.update(),
         )
 
-    session = load_student_session(clean_name, course_id, reset_adaptive=True)
+    session = load_student_session(clean_name, course_id)
     choices = _get_course_choices()
     return (
         gr.update(visible=False),
@@ -1369,7 +1440,7 @@ def handle_diagnosis(
             "אחרי שתתקני, תוכן עבורך שאלת חיזוק ממוקדת על הטעות הזו."
         )
         next_btn_update = gr.update(
-            value="🧩 תקועה? עבור לשאלת פירוק פשוטה יותר ⬅️", variant="secondary"
+            value=STUCK_BTN_LABEL, variant="secondary"
         )
     else:
         error_badge = "פתרון תקין"
@@ -1422,6 +1493,8 @@ def handle_diagnosis(
                     "✅ כל הכבוד! הוכחת שליטה עצמאית בנקודה שחיזקנו. "
                     "לחצי על הכפתור כדי לחזור למסלול הקורס."
                 )
+
+    _persist_adaptive_state(clean_name, course_id, state)
 
     feedback_html = format_feedback_card(
         status=result.status,
@@ -1492,10 +1565,9 @@ def handle_create_course(
     )
     course_id = course_data["course_id"]
 
-    chunks_count = (
-        _save_and_index_materials(course_id, initial_materials)
-        if initial_materials
-        else 0
+    # הנושאים נבנו מחדש, ולכן גם חומרים קיימים של קורס באותו שם משויכים מחדש.
+    chunks_count, _, _ = _save_and_index_materials(
+        course_id, initial_materials or [], reindex_all=True
     )
 
     choices = _get_course_choices()
@@ -1504,7 +1576,7 @@ def handle_create_course(
 
     # אם המשתמש כבר מחובר לסביבת התרגול — סוגרים את הפופ-אפ ועוברים ישירות לקורס החדש.
     if (logged_in_name or "").strip():
-        session = load_student_session(logged_in_name, course_id, reset_adaptive=True)
+        session = load_student_session(logged_in_name, course_id)
         return (
             gr.update(visible=False),
             "",
@@ -1543,14 +1615,27 @@ def handle_add_materials(course_id: str | None, files):
     if not files:
         return format_notice_box("לא נבחרו קבצים להעלאה.", "warn"), gr.update()
 
-    total_chunks = _save_and_index_materials(course_id, files)
-    return (
-        format_notice_box(
-            f"החומרים נוספו ואונדקסו בהצלחה! סה״כ {total_chunks} מקטעים זמינים במאגר הקורס.",
+    total_chunks, built, failed = _save_and_index_materials(course_id, files)
+    if built:
+        message = format_notice_box(
+            f"החומרים נוספו! נבנו שאלות חדשות מתוך החומר לנושאים: {', '.join(built)}. "
+            f"השאלות החדשות יופיעו מהתרגיל הבא. סה״כ {total_chunks} מקטעים במאגר הקורס.",
             "success",
-        ),
-        None,
-    )
+        )
+    elif failed:
+        message = ""
+    else:
+        message = format_notice_box(
+            "הקבצים נשמרו, אבל לא נמצא בהם טקסט ששייך לנושאי הקורס, ולכן לא נבנו שאלות חדשות.",
+            "warn",
+        )
+    if failed:
+        message += format_notice_box(
+            f"החומר נשמר, אבל בניית השאלות נכשלה לנושאים: {', '.join(failed)}. "
+            "השאלות הקודמות נשארו. אפשר להעלות את הקובץ שוב כדי לנסות מחדש.",
+            "warn",
+        )
+    return message, None
 
 
 # בטעינת העמוד, מרענן את רשימת הקורסים במסך הכניסה ובוחר את הקורס הראשון.

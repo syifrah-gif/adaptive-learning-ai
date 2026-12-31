@@ -13,3 +13,4 @@ wheels/
 # Local student progress & vector DB data
 data/chroma_db/
 data/student_progress.json
+video_1_motivation/
